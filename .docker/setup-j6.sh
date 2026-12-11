@@ -11,6 +11,8 @@ ZIP=$(ls -1 ../.releases/plg_content_dinkygallery-*.zip 2>/dev/null | sort -V | 
 [ -n "$ZIP" ] || { echo "No .releases/plg_content_dinkygallery-*.zip — run 'phing package' first." >&2; exit 1; }
 echo "==> package: $(basename "$ZIP")"
 
+docker network inspect dev-proxy >/dev/null 2>&1 || docker network create dev-proxy
+
 echo "==> docker compose up -d"
 $COMPOSE up -d
 
@@ -58,7 +60,7 @@ echo "==> loading fixtures"
 $COMPOSE exec -T db sh -c 'mariadb -ujoomla -pjoomlapw joomla' < fixtures.sql
 
 echo "==> clearing cache"
-J 'cd /var/www/html && php cli/joomla.php cache:clean --all >/dev/null 2>&1 || true'
+J 'cd /var/www/html && php cli/joomla.php cache:clean all >/dev/null 2>&1 || true'
 
 cat <<'EOF'
 

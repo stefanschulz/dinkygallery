@@ -14,9 +14,27 @@ Throwaway credentials for a local container only.
 ## Requirements
 
 - Docker Desktop with drive `P:` shared.
-- The shared proxy running (creates/serves the external `dev-proxy` network;
-  `docker network create dev-proxy` once).
+- The shared proxy running, for the `*.localhost` URLs. The setup scripts create the
+  external `dev-proxy` network if it is missing.
 - No host ports are published by this stack — Traefik handles routing.
+- `composer install` in the repo root before `test.sh` (it uses `vendor/`).
+
+## Set up again
+
+The stack is not kept running between work phases. Everything it needs — Joomla
+install, plugin, test images, fixtures — is recreated from this directory:
+
+```bash
+.docker/setup.sh      # Joomla 5, plugin symlinked from the working tree
+```
+
+```bash
+.docker/teardown.sh   # done: remove containers, volumes and project network
+```
+
+For a Joomla 6 check against the built zip, run `phing package`, then
+`.docker/setup-j6.sh` (`teardown.sh` removes that stack too). Anything changed by hand
+inside an instance is lost on teardown; add it to `fixtures.sql` if it should survive.
 
 ## Usage
 
@@ -25,6 +43,7 @@ cd .docker
 
 ./setup.sh      # up + install Joomla + register plugin + gen images + seed fixtures (idempotent)
 ./reset.sh      # down -v, then setup.sh from scratch
+./teardown.sh   # remove both stacks (J5 + J6) including volumes
 ./test.sh       # the unit tests, on a PHP that has GD + WebP
 ./gallery.sh    # tests/Integration/gallery.php — folder listing, thumbnail cache, full render
 
@@ -57,7 +76,7 @@ The working tree is mounted read-only at `/repo`; `setup.sh` symlinks
     php /var/www/html/cli/joomla.php extension:discover
   ```
 - **Language `.ini` edits**: clear cache —
-  `docker compose -f docker-compose.yml exec joomla php /var/www/html/cli/joomla.php cache:clean --all`.
+  `docker compose -f docker-compose.yml exec joomla php /var/www/html/cli/joomla.php cache:clean all`.
 
 ## Fixtures
 

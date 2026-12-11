@@ -6,6 +6,8 @@ cd "$(dirname "$0")"
 COMPOSE="docker compose -f docker-compose.yml"
 J() { $COMPOSE exec -T joomla sh -c "$1"; }
 
+docker network inspect dev-proxy >/dev/null 2>&1 || docker network create dev-proxy
+
 echo "==> docker compose up -d"
 $COMPOSE up -d
 
@@ -103,7 +105,7 @@ echo "==> loading fixtures + enabling/configuring the plugin"
 $COMPOSE exec -T db sh -c 'mariadb -ujoomla -pjoomlapw joomla' < fixtures.sql
 
 echo "==> clearing cache"
-J 'cd /var/www/html && php cli/joomla.php cache:clean --all >/dev/null 2>&1 || true'
+J 'cd /var/www/html && php cli/joomla.php cache:clean all >/dev/null 2>&1 || true'
 
 cat <<'EOF'
 
@@ -131,5 +133,5 @@ Ready.
         php /var/www/html/cli/joomla.php extension:discover
   After changing language .ini files:
       docker compose -f .docker/docker-compose.yml exec joomla \
-        php /var/www/html/cli/joomla.php cache:clean --all
+        php /var/www/html/cli/joomla.php cache:clean all
 EOF
