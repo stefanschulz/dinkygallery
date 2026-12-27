@@ -5,6 +5,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-27
+
 Big or animated images no longer break a page, rotated photos appear upright and GIFs keep moving. Small images now fill the viewer, galleries work better with the keyboard and on right-to-left sites, and cached pages keep their images.
 
 ### Fixed

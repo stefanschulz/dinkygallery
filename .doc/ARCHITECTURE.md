@@ -2,8 +2,8 @@
 
 Primary technical reference for developers and AI agents working on this codebase.
 
-**Version**: 1.5.1
-**Last Updated**: November 2026
+**Version**: 1.5.2
+**Last Updated**: December 2026
 
 ---
 
