@@ -11,6 +11,7 @@
 
 namespace TheLoom\Plugin\Content\DinkyGallery\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use TheLoom\Plugin\Content\DinkyGallery\Helper\Thumbnailer;
@@ -23,45 +24,7 @@ use TheLoom\Plugin\Content\DinkyGallery\Helper\Thumbnailer;
 #[RequiresPhpExtension('gd')]
 final class ThumbnailerTest extends TestCase
 {
-    private string $dir;
-
-    protected function setUp(): void
-    {
-        $this->dir = sys_get_temp_dir() . '/dg-thumb-' . bin2hex(random_bytes(6));
-        mkdir($this->dir, 0777, true);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->rrmdir($this->dir);
-    }
-
-    private function rrmdir(string $path): void
-    {
-        if (!is_dir($path)) {
-            @unlink($path);
-
-            return;
-        }
-
-        foreach (scandir($path) ?: [] as $e) {
-            if ($e !== '.' && $e !== '..') {
-                $this->rrmdir($path . '/' . $e);
-            }
-        }
-
-        @rmdir($path);
-    }
-
-    private function jpeg(string $name, int $w, int $h): string
-    {
-        $im   = imagecreatetruecolor($w, $h);
-        $path = $this->dir . '/' . $name;
-        imagejpeg($im, $path, 90);
-        imagedestroy($im);
-
-        return $path;
-    }
+    use TempImages;
 
     private function thumbDir(): string
     {
@@ -202,7 +165,7 @@ final class ThumbnailerTest extends TestCase
 
         $result = (new Thumbnailer('.thumbs', 82))->ensure($txt, [480], 1920);
 
-        $this->assertSame(['variants' => [], 'large' => null], $result);
+        $this->assertSame(['variants' => [], 'large' => null, 'keep' => []], $result);
         $this->assertDirectoryDoesNotExist($this->thumbDir());
     }
 
@@ -231,5 +194,247 @@ final class ThumbnailerTest extends TestCase
 
         $this->assertCount(1, $result['variants']);
         $this->assertStringEndsWith('.webp', $result['variants'][0]['name']);
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function iniSizes(): array
+    {
+        return [
+            'unlimited' => ['-1', -1],
+            'megabytes' => ['128M', 134217728],
+            'lowercase' => ['256m', 268435456],
+            'gigabytes' => ['1G', 1073741824],
+            'kilobytes' => ['512K', 524288],
+            'bytes'     => ['1048576', 1048576],
+        ];
+    }
+
+    #[DataProvider('iniSizes')]
+    public function testParsesIniSizes(string $value, int $bytes): void
+    {
+        $this->assertSame($bytes, Thumbnailer::parseBytes($value));
+    }
+
+    public function testTheMemoryEstimateSortsOutWhatCannotBeResized(): void
+    {
+        $used  = 12 * 1048576;
+        $small = Thumbnailer::estimateBytes(6000 * 4000, 1920 * 1280);
+        $big   = Thumbnailer::estimateBytes(8000 * 6000, 1920 * 1440);
+
+        $this->assertTrue(Thumbnailer::fitsMemory($small, '128M', $used), '24 MP fits into 128M');
+        $this->assertFalse(Thumbnailer::fitsMemory($big, '128M', $used), '48 MP does not');
+        $this->assertTrue(Thumbnailer::fitsMemory($big, '1G', $used));
+        $this->assertTrue(Thumbnailer::fitsMemory($big, '-1', $used));
+    }
+
+    /**
+     * A wrong estimate ends in a fatal error on the site, so hold it against what GD
+     * really takes.
+     */
+    public function testTheMemoryEstimateCoversWhatGdAllocates(): void
+    {
+        foreach (['jpg' => 4.1, 'webp' => 4.1, 'png' => 8.25] as $ext => $perPixel) {
+            $path = $this->dir . '/src.' . $ext;
+            $im   = imagecreatetruecolor(3000, 2000);
+            ['jpg' => 'imagejpeg', 'webp' => 'imagewebp', 'png' => 'imagepng'][$ext]($im, $path);
+            imagedestroy($im);
+            unset($im);
+
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            (new Thumbnailer('.thumbs', 82))->ensure($path, [480, 768], 1920);
+            $taken = memory_get_peak_usage() - $before;
+
+            // The reserve on top of the image buffers is not meant to be needed here.
+            $buffers = Thumbnailer::estimateBytes(6000000, 1920 * 1280, $perPixel) - 8 * 1048576;
+
+            $this->assertLessThanOrEqual($buffers + 2 * 1048576, $taken, $ext);
+        }
+    }
+
+    public function testASourceThatDoesNotFitIntoMemoryIsLeftAlone(): void
+    {
+        $src   = $this->jpeg('huge.jpg', 4000, 3000);
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 24 * 1048576));
+
+        try {
+            $t      = new Thumbnailer('.thumbs', 82);
+            $result = $t->ensure($src, [480], 1920);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+
+        $this->assertSame(['variants' => [], 'large' => null, 'keep' => []], $result);
+        $this->assertSame(2, $t->stats()['skipped']);
+        $this->assertStringContainsString('huge.jpg: original served', $t->notes()[0]);
+        $this->assertDirectoryDoesNotExist($this->thumbDir());
+    }
+
+    public function testAnAnimatedWebpIsServedAsTheOriginal(): void
+    {
+        $src = $this->animatedWebp('anim.webp', 800, 600);
+        $this->assertSame([800, 600], \array_slice(getimagesize($src), 0, 2));
+
+        $t      = new Thumbnailer('.thumbs', 82);
+        $result = $t->ensure($src, [480], 0);
+
+        $this->assertSame(['variants' => [], 'large' => null, 'keep' => []], $result);
+        $this->assertSame(0, $t->stats()['skipped'], 'GD is not even asked');
+        $this->assertDirectoryDoesNotExist($this->thumbDir());
+    }
+
+    public function testGifsAndAnimatedPngsGetNoCopies(): void
+    {
+        $im = imagecreatetruecolor(1600, 1000);
+        imagegif($im, $this->dir . '/a.gif');
+        imagedestroy($im);
+
+        $t = new Thumbnailer('.thumbs', 82);
+
+        foreach ([$this->dir . '/a.gif', $this->animatedPng('a.png', 1600, 1000)] as $src) {
+            $this->assertSame(['variants' => [], 'large' => null, 'keep' => []], $t->ensure($src, [480], 1000), $src);
+        }
+
+        $this->assertDirectoryDoesNotExist($this->thumbDir());
+    }
+
+    /**
+     * The corners (top left, top right, bottom left, bottom right) a browser shows for
+     * the stored quadrants red, green / blue, white.
+     *
+     * @return array<string, array{int, string}>
+     */
+    public static function displayedCorners(): array
+    {
+        return [
+            '1 as stored'       => [1, 'RGBW'],
+            '2 mirrored'        => [2, 'GRWB'],
+            '3 upside down'     => [3, 'WBGR'],
+            '4 flipped'         => [4, 'BWRG'],
+            '5 transposed'      => [5, 'RBGW'],
+            '6 quarter turn'    => [6, 'BRWG'],
+            '7 transversed'     => [7, 'WGBR'],
+            '8 three quarters'  => [8, 'GWRB'],
+        ];
+    }
+
+    #[DataProvider('displayedCorners')]
+    public function testEveryCopyIsTurnedAsTheExifOrientationSays(int $orientation, string $corners): void
+    {
+        $src    = $this->orient($this->quadrants('o.jpg', 1200, 800), $orientation);
+        $result = (new Thumbnailer('.thumbs', 82))->ensure($src, [480, 600], 900);
+        $turned = $orientation >= 5;
+
+        $this->assertSame([480, 600], array_column($result['variants'], 'w'));
+        $this->assertSame($turned ? [600, 900] : [900, 600], [$result['large']['w'], $result['large']['h']]);
+
+        foreach ([...$result['variants'], $result['large']] as $copy) {
+            $im = imagecreatefromjpeg($this->thumbDir() . '/' . $copy['name']);
+            $this->assertSame([$copy['w'], $copy['h']], [imagesx($im), imagesy($im)], $copy['name']);
+
+            $seen = '';
+
+            foreach ([[1, 1], [3, 1], [1, 3], [3, 3]] as [$x, $y]) {
+                $rgb   = imagecolorat($im, intdiv($copy['w'] * $x, 4), intdiv($copy['h'] * $y, 4));
+                [$r, $g, $b] = [$rgb >> 16 & 255, $rgb >> 8 & 255, $rgb & 255];
+                $seen .= min($r, $g, $b) > 180 ? 'W' : ($r > 150 ? 'R' : ($g > 150 ? 'G' : 'B'));
+            }
+
+            $this->assertSame($corners, $seen, $copy['name']);
+        }
+    }
+
+    public function testNoOfferedPngCopyIsLargerThanItsSource(): void
+    {
+        // Flat blocks in 16 colours, like a screenshot: tiny as it is, bloated once resampled.
+        mt_srand(7);
+        $im = imagecreate(1400, 900);
+
+        for ($i = 0; $i < 16; $i++) {
+            imagecolorallocate($im, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255));
+        }
+
+        for ($y = 0; $y < 900; $y += 12) {
+            for ($x = 0; $x < 1400; $x += mt_rand(8, 30)) {
+                imagefilledrectangle($im, $x, $y, $x + mt_rand(2, 20), $y + mt_rand(3, 9), mt_rand(0, 15));
+            }
+        }
+
+        $src = $this->dir . '/shot.png';
+        imagepng($im, $src, 9);
+        imagedestroy($im);
+
+        $t      = new Thumbnailer('.thumbs', 82);
+        $result = $t->ensure($src, [480, 768, 1024], 0);
+
+        foreach ($result['variants'] as $copy) {
+            $this->assertLessThan(filesize($src), filesize($this->thumbDir() . '/' . $copy['name']));
+        }
+
+        $this->assertLessThan(3, \count($result['variants']), 'the case under test: at least one copy is refused');
+        $this->assertCount(3, $result['keep'], 'a marker stands in for each refused copy');
+
+        $before = $t->stats();
+        $t->prune($this->thumbDir(), $result['keep']);
+        $again = $t->ensure($src, [480, 768, 1024], 0);
+
+        $this->assertSame($result, $again);
+        $this->assertSame($before['made'], $t->stats()['made']);
+        $this->assertSame($before['skipped'], $t->stats()['skipped'], 'refused copies are not tried again');
+        $this->assertSame(0, $t->stats()['pruned'], 'markers survive pruning');
+    }
+
+    public function testQualityDoesNotChangeThePngSize(): void
+    {
+        $im = imagecreatetruecolor(1600, 1000);
+
+        for ($i = 0; $i < 200; $i++) {
+            imagefilledellipse($im, ($i * 97) % 1600, ($i * 53) % 1000, 120, 90, ($i * 123457) % 0xFFFFFF);
+        }
+
+        imagepng($im, $this->dir . '/a.png', 0);
+        imagedestroy($im);
+
+        $sizes = [];
+
+        foreach ([60, 100] as $quality) {
+            $copy    = (new Thumbnailer('.thumbs', $quality))->ensure($this->dir . '/a.png', [480], 0);
+            $sizes[] = filesize($this->thumbDir() . '/' . $copy['variants'][0]['name']);
+        }
+
+        $this->assertSame($sizes[0], $sizes[1]);
+    }
+
+    public function testCopiesPastTheTimeBudgetWaitForALaterRequest(): void
+    {
+        $a = $this->jpeg('a.jpg', 1600, 1000);
+        $b = $this->jpeg('b.jpg', 1600, 1000);
+        $t = new Thumbnailer('.thumbs', 82, 0.000001);
+
+        $this->assertCount(2, $t->ensure($a, [480, 768], 0)['variants'], 'one image is always finished');
+        $this->assertSame([], $t->ensure($b, [480, 768], 0)['variants']);
+        $this->assertSame(2, $t->stats()['made']);
+        $this->assertSame(2, $t->stats()['deferred']);
+
+        $next = new Thumbnailer('.thumbs', 82, 0.000001);
+        $this->assertCount(2, $next->ensure($a, [480, 768], 0)['variants'], 'existing copies cost no budget');
+        $this->assertCount(2, $next->ensure($b, [480, 768], 0)['variants']);
+    }
+
+    /**
+     * @return array<string, array{int, float}>
+     */
+    public static function budgets(): array
+    {
+        return ['usual' => [30, 5.0], 'short' => [9, 3.0], 'unlimited' => [0, 5.0]];
+    }
+
+    #[DataProvider('budgets')]
+    public function testDefaultBudget(int $maxExecutionTime, float $seconds): void
+    {
+        $this->assertSame($seconds, Thumbnailer::defaultBudget($maxExecutionTime));
     }
 }

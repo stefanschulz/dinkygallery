@@ -5,6 +5,21 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Large photos and animated images no longer break a page, rotated camera photos appear upright, and GIFs keep their animation. Folders full of big pictures build their thumbnails over several visits instead of timing out.
+
+### Fixed
+- A photo too large for PHP's memory limit is shown as the original instead of causing an error 500.
+- An animated WebP is shown as it is; resizing one could stop the page with a fatal error.
+- Thumbnails follow the EXIF orientation, and `width` / `height` match what the browser shows.
+- A folder with many large photos no longer exceeds the execution time: copies are made across page views.
+- GIF and animated PNG files are served as originals, so animation and transparency survive.
+- PNG thumbnails are no longer larger than the image they were made from.
+
+### Changed
+- All cached copies are made anew once after the update.
+- The quality setting applies to JPEG and WebP only; PNG copies are always compressed as far as possible.
+- The debug comment counts deferred copies and says why an image got none.
+
 ## [1.5.1] - 2026-11-07
 
 ### Added

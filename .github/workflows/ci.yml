@@ -115,7 +115,7 @@ jobs:
           unzip -tq "$package"
           contents="$(unzip -Z1 "$package")"
           for required in dinkygallery.xml services/provider.php src/Extension/DinkyGallery.php \
-            src/Helper/Thumbnailer.php media/plg_content_dinkygallery/css/dinkygallery.css \
+            src/Helper/Thumbnailer.php src/Helper/ImageInfo.php media/plg_content_dinkygallery/css/dinkygallery.css \
             media/plg_content_dinkygallery/js/dinkygallery.js \
             language/en-GB/plg_content_dinkygallery.ini language/de-DE/plg_content_dinkygallery.ini LICENSE.txt; do
             grep -Fxq "$required" <<< "$contents" || { echo "::error::Package is missing $required"; exit 1; }

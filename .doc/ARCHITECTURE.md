@@ -30,7 +30,8 @@ dinkygallery/
 ├── services/provider.php               # DI: registers the plugin as PluginInterface
 ├── src/Extension/DinkyGallery.php       # Orchestration: event, context guard, per-tag replace, asset load, debug comment
 ├── src/Helper/Shortcode.php             # Regex find + shell-style attribute parse + <code>/<pre> skip
-├── src/Helper/Folder.php                # Resolve + validate folder, list images, per-request getimagesize cache, thumbnail wiring
+├── src/Helper/Folder.php                # Resolve + validate folder, list images, thumbnail wiring
+├── src/Helper/ImageInfo.php             # Header facts per image file: displayed size, EXIF orientation, animation
 ├── src/Helper/Thumbnailer.php           # GD width-scaled derivative cache in <folder>/.thumbs, hash-keyed, self-pruning
 ├── src/Helper/Sanitize.php              # Pure parameter / shortcode value sanitisers (public static, unit-tested)
 ├── src/Helper/Render.php                # Build the .dg carousel markup / the .dg-plain fallback list
@@ -137,8 +138,8 @@ the keys the tag carries.
 ### `Folder`
 
 Constructed once per request with `(base_directory, extensions[], ?Thumbnailer,
-thumbWidths[], thumbLarge, thumbPrune)`; the `getimagesize()` cache is on the instance
-and spans every gallery on the page.
+thumbWidths[], thumbLarge, thumbPrune)`. The `Thumbnailer` is one instance per
+request, shared by every gallery on the page, so they share its time budget.
 
 - `resolve($name)` → absolute real path (a directory **or** a single image file) or
   `null`; `getError()` explains a `null`. A leading slash is stripped (sigplus treats
@@ -147,8 +148,8 @@ and spans every gallery on the page.
 - `images($abs, $relBase, $sort)` → `[{url, src, srcset, full, alt, w, h}]` for a
   directory. Non-dotfile files whose lower-cased extension is in the set;
   `strnatcasecmp` sort, reversed for `desc`. `url` is `Uri::root(true)` + the relative
-  path with each segment `rawurlencode`d. `w`/`h` from the cached `@getimagesize`;
-  `null` when it fails. After the loop, if pruning is on, the folder's `.thumbs` is
+  path with each segment `rawurlencode`d. `w`/`h` from `ImageInfo::read()`, so as the
+  browser shows the image; `null` when the file cannot be read. After the loop, if pruning is on, the folder's `.thumbs` is
   swept of derivatives not referenced by any listed image.
 - `single($absFile, $relFile)` → a one-element list for a shortcode that points
   straight at an image file. The Extension picks `single()` vs `images()` on
@@ -162,21 +163,45 @@ and spans every gallery on the page.
 ### `Thumbnailer`
 
 GD only, no cropping. `ensure($srcAbs, $widths[], $largeMax)` returns
-`{variants:[{w,h,name}], large:{w,h,name}|null}`:
+`{variants:[{w,h,name}], large:{w,h,name}|null, keep:[name]}`:
 
-- Source read with `getimagesize`; type must be JPEG / PNG / WebP / GIF **and** GD
-  must be able to both read and write it, else an empty result (caller serves the
-  original). Derivatives keep the source format.
+- Type must be JPEG / PNG / WebP **and** GD must be able to both read and write it,
+  else an empty result (caller serves the original). GIFs and animated WebP / PNG are
+  left alone: GD keeps one frame only, and its WebP reader fails on an animation, on
+  some PHP builds with a fatal error. Derivatives keep the source format.
 - File name: `<base>.<key>.<w>x<h>.<ext>` (or `.large-<w>x<h>.`), where
-  `key = substr(sha1(mtime . '|' . size . '|' . quality), 0, 8)`. A missing target is
-  written to `<target>.<pid>.tmp` then `rename`d in place; `made` / `reused` /
-  `skipped` counters feed the debug line.
+  `key = substr(sha1(GENERATOR . '|' . mtime . '|' . size . '|' . quality), 0, 8)`.
+  Raise `GENERATOR` whenever the copies made from an unchanged source would differ. A
+  missing target is written to `<target>.<pid>.tmp` then `rename`d in place.
 - Widths ≥ the source width are skipped (no upscaling); the `srcset` still offers the
   original at full width. The `large-` copy is produced only when the source's long
   edge exceeds `largeMax`.
+- **Orientation.** JPEG copies are turned and mirrored as the EXIF orientation says;
+  all sizes are the displayed ones.
+- **Memory.** Running out of memory is fatal and cannot be caught, so the need is
+  estimated first (`estimateBytes()`: source pixels × 4.1, palette PNG 2.5, true colour
+  PNG 8.25, plus the widest copy and an 8 MB reserve) and held against
+  `memory_limit`. If it does not fit, the image is skipped with a debug note.
+- **Read once.** Copies are made widest first, each from the one before it.
+- **Time budget.** `min(5, max_execution_time / 3)` seconds per request
+  (`defaultBudget()`). Once spent, the remaining images count as `deferred`; an image
+  that has been started is always finished.
+- **Not smaller.** A copy that would be at least as large as its source is discarded,
+  and an empty marker (`….nopng` and the like, same name pattern) records that, so it
+  is not tried again. PNG copies are written at compression level 9.
+- `made` / `reused` / `skipped` / `deferred` counters and `notes()` feed the debug
+  comment. `keep` lists the current copies and markers for `prune()`.
 - `prune($dirAbs, $keep[])` deletes files in a `.thumbs` that match the name pattern
   `/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+$/i` and are not in `$keep`; anything
   not matching that pattern is left untouched. An emptied folder is `rmdir`-ed.
+
+### `ImageInfo`
+
+`read($path)` → `{w, h, type, orientation}` or `null`, from the file header only, cached
+for the request by path, mtime and size. `w`/`h` are swapped for orientations 5–8. The
+EXIF orientation is read by its own small APP1 parser, so it does not depend on the
+`exif` extension. `isAnimated()` knows the WebP `VP8X` animation flag and the APNG
+`acTL` chunk.
 
 ### `Render`
 
@@ -368,6 +393,10 @@ Every `PLG_CONTENT_DINKYGALLERY_*` key referenced by the XML must exist in **bot
 | one image | one card; lightbox opens with both nav zones `hidden` |
 | non-image files in the folder | skipped |
 | `getimagesize` fails on a file | `<img>` `width`/`height` omitted (and no thumbnails); `object-fit` still centres it |
+| GIF, animated WebP / PNG | original everywhere |
+| photo rotated by EXIF | copies, `width`/`height` and the original's `srcset` width follow the displayed orientation |
+| image too large for `memory_limit` | original everywhere, debug note says how much it would need |
+| more copies than the time budget allows | originals for the rest; later requests make them |
 | tiny image | card copy is the original (no upscale); still fills the card via `object-fit` |
 | portrait image in a wide frame | translucent mat margins; the clear page outside the frame is untouched |
 | `lightbox_size` 100 | frame == viewport; only `×` / `Esc` close; the thirds still navigate |
@@ -435,7 +464,8 @@ guard). `composer run test`, or `.docker/test.sh` for a PHP that has GD + WebP s
 | `SanitizeTest` | the 7 `Sanitize::*` value sanitisers, happy paths + the rejections that matter for a style attribute or a path |
 | `ShortcodeTest` | `Shortcode::find()` — the three syntaxes, byte offsets, `<code>`/`<pre>` skip |
 | `RenderTest` | `Render::carousel()` / `plain()` — the `data-*` / `--dg-*` contract, `srcset`/`sizes`, escaping, no `data-w` on the link |
-| `ThumbnailerTest` | `Thumbnailer` against real temp files — widths, `large-` cap, hash invalidation on an mtime bump, prune, foreign files kept (`#[RequiresPhpExtension('gd')]`) |
+| `ThumbnailerTest` | `Thumbnailer` against real temp files — widths, `large-` cap, hash invalidation on an mtime bump, prune, foreign files kept, all eight EXIF orientations, memory estimate, animated sources, PNG size, time budget (`#[RequiresPhpExtension('gd')]`) |
+| `ImageInfoTest` | `ImageInfo` — EXIF orientation in both byte orders, broken segments, animation detection |
 | `FolderResolveTest` | `Folder::resolve()` with `JPATH_ROOT` at the temp dir — resolves dirs / a single file, rejects `..`, a non-image, a missing target |
 
 **Integration** (`tests/Integration/gallery.php`, `.docker/gallery.sh`, no mocks). Part

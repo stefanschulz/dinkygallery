@@ -23,8 +23,8 @@ use Joomla\CMS\Uri\Uri;
  *
  * The resolved real path must stay inside JPATH_ROOT/<base_directory>; anything with
  * "..", a leading slash, a non-existent target or a path that escapes the base is
- * rejected (resolve() returns null and getError() explains why). getimagesize() is
- * cached per request across every gallery on the page.
+ * rejected (resolve() returns null and getError() explains why). Image sizes come from
+ * ImageInfo, which caches them per request.
  *
  * When a Thumbnailer is supplied, each listed image also carries a "src" (a mid-size
  * copy for the no-srcset fallback), a "srcset" string and a "full" URL (a size-capped
@@ -90,14 +90,6 @@ final class Folder
      * @since  1.0.0
      */
     private string $error = '';
-
-    /**
-     * Per-request getimagesize() cache, keyed by absolute path.
-     *
-     * @var    array<string, array{0:int,1:int}|null>
-     * @since  1.0.0
-     */
-    private array $sizeCache = [];
 
     /**
      * @param   string            $baseDirectory  The base_directory parameter value.
@@ -240,7 +232,7 @@ final class Folder
 
         foreach ($files as $name) {
             $absFile = $absPath . \DIRECTORY_SEPARATOR . $name;
-            $size    = $this->size($absFile);
+            $info    = ImageInfo::read($absFile);
             $url     = $urlBase . '/' . rawurlencode($name);
 
             $out[] = $this->withThumbs(
@@ -250,8 +242,8 @@ final class Folder
                     'srcset' => '',
                     'full'   => $url,
                     'alt'    => pathinfo($name, \PATHINFO_FILENAME),
-                    'w'      => $size[0] ?? null,
-                    'h'      => $size[1] ?? null,
+                    'w'      => $info['w'] ?? null,
+                    'h'      => $info['h'] ?? null,
                 ],
                 $absFile,
                 $urlBase,
@@ -283,7 +275,7 @@ final class Folder
         $slash = strrpos($rel, '/');
         $dir   = $slash === false ? '' : substr($rel, 0, $slash);
         $file  = $slash === false ? $rel : substr($rel, $slash + 1);
-        $size  = $this->size($absFile);
+        $info  = ImageInfo::read($absFile);
 
         $root   = rtrim(Uri::root(true), '/');
         $dirUrl = $dir === '' ? $root : $root . '/' . $this->encodePath($dir);
@@ -299,8 +291,8 @@ final class Folder
                 'srcset' => '',
                 'full'   => $url,
                 'alt'    => pathinfo($file, \PATHINFO_FILENAME),
-                'w'      => $size[0] ?? null,
-                'h'      => $size[1] ?? null,
+                'w'      => $info['w'] ?? null,
+                'h'      => $info['h'] ?? null,
             ],
             $absFile,
             $dirUrl,
@@ -310,13 +302,13 @@ final class Folder
 
     /**
      * Adds "src" / "srcset" / "full" to an image entry from generated derivatives, and
-     * records the derivative file names in $keep for the prune pass. A no-op (entry
+     * records the current cache file names in $keep for the prune pass. A no-op (entry
      * returned unchanged) when there is no Thumbnailer or the source cannot be read.
      *
      * @param   array<string,mixed>  $entry    The base image entry (url/src/srcset/full/alt/w/h).
      * @param   string               $absFile  Absolute path of the source image.
      * @param   string               $dirUrl   URL of the folder holding the source (no trailing slash).
-     * @param   array<string>        $keep     Collected derivative file names (by reference).
+     * @param   array<string>        $keep     Collected cache file names (by reference).
      *
      * @return  array<string,mixed>
      *
@@ -330,13 +322,13 @@ final class Folder
 
         $result  = $this->thumbs->ensure($absFile, $this->thumbWidths, $this->thumbLarge);
         $cacheUrl = $dirUrl . '/' . rawurlencode($this->thumbs->dirName());
+        $keep     = array_merge($keep, $result['keep']);
 
         if ($result['variants'] !== []) {
             $set = [];
 
             foreach ($result['variants'] as $v) {
-                $keep[] = $v['name'];
-                $set[]  = $cacheUrl . '/' . rawurlencode($v['name']) . ' ' . $v['w'] . 'w';
+                $set[] = $cacheUrl . '/' . rawurlencode($v['name']) . ' ' . $v['w'] . 'w';
             }
 
             // Complete the set with the original at its native width.
@@ -347,7 +339,6 @@ final class Folder
         }
 
         if ($result['large'] !== null) {
-            $keep[]        = $result['large']['name'];
             $entry['full'] = $cacheUrl . '/' . rawurlencode($result['large']['name']);
         }
 
@@ -389,30 +380,5 @@ final class Folder
     private function encodePath(string $path): string
     {
         return implode('/', array_map('rawurlencode', $path === '' ? [] : explode('/', $path)));
-    }
-
-    /**
-     * Cached getimagesize(); returns [width, height] or null on any failure.
-     *
-     * @param   string  $file  Absolute file path.
-     *
-     * @return  array{0:int,1:int}|null
-     *
-     * @since   1.0.0
-     */
-    private function size(string $file): ?array
-    {
-        if (\array_key_exists($file, $this->sizeCache)) {
-            return $this->sizeCache[$file];
-        }
-
-        $result = null;
-        $info   = @getimagesize($file);
-
-        if ($info !== false && isset($info[0], $info[1])) {
-            $result = [(int) $info[0], (int) $info[1]];
-        }
-
-        return $this->sizeCache[$file] = $result;
     }
 }

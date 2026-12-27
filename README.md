@@ -115,6 +115,21 @@ position (`1 / N` on the first card without JavaScript).
 cached `srcset` of width-scaled copies instead of the full-resolution originals, and
 the lightbox loads a copy capped at `thumb_large` px on its long edge. Copies live in
 a `.thumbs` subfolder of each gallery folder and regenerate when an image is replaced.
+Copies are turned the way the photo's EXIF orientation says.
+
+Some images are always shown as the original file:
+
+- GIFs and animated images (WebP, PNG), so that animation and transparency survive;
+- AVIF files;
+- images too large to resize within PHP's `memory_limit` (as a rule of thumb, about
+  5 MB per megapixel, a few times that for true colour PNG);
+- a PNG whose copy would not be smaller than the file itself (typical for screenshots
+  and drawings with few colours).
+
+Making copies takes time, so one request spends at most about five seconds on it (a
+third of `max_execution_time` if that is less). Images left over are shown as
+originals until a later page view has made their copies.
+
 See [Parameters](#parameters).
 
 **Without JavaScript** — the cards are plain links to the full images; the strip still
@@ -158,7 +173,7 @@ carousel), **Lightbox**, **Thumbnails**, and **Advanced**.
 | `thumb_dir` | `.thumbs` | cache subfolder made inside each gallery folder (one path segment) |
 | `thumb_widths` | `480,768,1024,1600` | pixel widths generated for the card `srcset`; widths ≥ an image's own width are skipped |
 | `thumb_large` | `1920` | long-edge cap, in px, of the copy the lightbox loads; `0` serves the untouched original |
-| `thumb_quality` | `82` | JPEG / WebP encoder quality, 1–100 (PNG / GIF stay lossless) |
+| `thumb_quality` | `82` | JPEG / WebP encoder quality, 1–100 (PNG copies are lossless and always compressed as far as possible) |
 | `thumb_prune` | `yes` | after listing a folder, delete copies that are no longer current (replaced image, dropped width, removed original) |
 
 **Advanced**
@@ -183,9 +198,13 @@ mode: carousel
 tag @82 "events/grillfest": 14 images (cards=3 size=100 loop=1 sort=asc middle=none gap=0px aspect=4/3) [/var/www/html/images/stories/events/grillfest]
 tag @530 "missing": removed (folder not found)
 assets: registered
-thumbs: 41 made, 0 reused, 0 pruned, 0 skipped
+thumbs: 41 made, 0 reused, 0 pruned, 0 skipped, 0 deferred
 -->
 ```
+
+`skipped` counts copies that were not made (too little memory, a source GD cannot
+read, a PNG copy that would not be smaller); `deferred` counts copies left for a later
+request. A line `thumbs: folder/file: …` says why an image is served as it is.
 
 Quick check without the browser:
 
@@ -213,7 +232,8 @@ curl -s https://example.com/some-article | grep -E 'dg-track|dg-card|DinkyGaller
 - **Thumbnail writes.** The web server user must be able to create the `.thumbs`
   subfolder and write into it; on a read-only media tree, turn **Thumbnails** off.
   A copy is written on the first request that needs it (that visitor pays the cost),
-  then reused.
+  then reused. A new folder of large photos takes a few page views until all copies
+  exist.
 - **AVIF dimensions.** `@getimagesize()` needs GD/PHP with AVIF support to read an
   `.avif` file's size; without it those cards render without `width`/`height` (the CSS
   aspect box still prevents layout shift, and the lightbox is unaffected).

@@ -55,6 +55,15 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
     private string $currentContext = '';
 
     /**
+     * One thumbnail generator for the whole request: its time budget covers every
+     * article and module on the page.
+     *
+     * @var    Thumbnailer|null
+     * @since  1.5.2
+     */
+    private ?Thumbnailer $thumbnailer = null;
+
+    /**
      * Contexts the shortcode is processed in. The com_content article/category/
      * featured/archive views are the guaranteed targets; com_content.feed is
      * handled if ever dispatched (core builds feeds without it); mod_custom.content
@@ -157,8 +166,12 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
         $config = $this->config();
 
         $thumbs = ($config['thumbs_enabled'] && \function_exists('imagecreatetruecolor'))
-            ? new Thumbnailer($config['thumb_dir'], $config['thumb_quality'])
+            ? $this->thumbnailer ??= new Thumbnailer($config['thumb_dir'], $config['thumb_quality'])
             : null;
+
+        // The counters run on across the request; the debug comment reports this text's share.
+        $before = $thumbs?->stats() ?? [];
+        $noted  = \count($thumbs?->notes() ?? []);
 
         $folder = new Folder(
             $config['base_directory'],
@@ -282,11 +295,20 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
         }
 
         if ($thumbs !== null) {
-            $s = $thumbs->stats();
+            $s = [];
 
-            if ($s['made'] || $s['reused'] || $s['pruned'] || $s['skipped']) {
+            foreach ($thumbs->stats() as $name => $total) {
+                $s[$name] = $total - $before[$name];
+            }
+
+            if (array_filter($s)) {
                 $log[] = 'thumbs: ' . $s['made'] . ' made, ' . $s['reused'] . ' reused, '
-                    . $s['pruned'] . ' pruned, ' . $s['skipped'] . ' skipped';
+                    . $s['pruned'] . ' pruned, ' . $s['skipped'] . ' skipped, '
+                    . $s['deferred'] . ' deferred';
+            }
+
+            foreach (\array_slice($thumbs->notes(), $noted) as $note) {
+                $log[] = 'thumbs: ' . $note;
             }
         }
 
