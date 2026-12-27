@@ -38,6 +38,8 @@ Big or animated images no longer break a page, rotated photos appear upright and
 
 ## [1.5.1] - 2026-11-07
 
+This is a maintenance release. Your galleries look and behave as before, and there is nothing to do after updating.
+
 ### Added
 - **GitHub Actions CI and release workflows.** Pull requests and pushes to `main`
   run the quality checks and install the built extension into disposable Joomla 5
