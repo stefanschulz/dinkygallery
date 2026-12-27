@@ -5,7 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Large photos and animated images no longer break a page, rotated camera photos appear upright, and GIFs keep their animation. Folders full of big pictures build their thumbnails over several visits instead of timing out.
+Big or animated images no longer break a page, rotated photos appear upright and GIFs keep moving. The image viewer stays usable by keyboard and on slow connections, and galleries work on right-to-left sites.
 
 ### Fixed
 - A photo too large for PHP's memory limit is shown as the original instead of causing an error 500.
@@ -14,6 +14,11 @@ Large photos and animated images no longer break a page, rotated camera photos a
 - A folder with many large photos no longer exceeds the execution time: copies are made across page views.
 - GIF and animated PNG files are served as originals, so animation and transparency survive.
 - PNG thumbnails are no longer larger than the image they were made from.
+- `Esc` and the arrow keys keep working in the lightbox after a click or at the end of a gallery.
+- The lightbox no longer shows an earlier or another gallery's picture when an image loads slowly.
+- `Ctrl`, `Cmd`, `Shift`, `Alt` and middle clicks on a card behave like on any other link.
+- Right-to-left pages: the carousel arrows work and the lightbox arrows point outwards.
+- A card focused with the keyboard now has a visible ring and is scrolled into view.
 
 ### Changed
 - All cached copies are made anew once after the update.

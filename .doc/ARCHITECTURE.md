@@ -272,11 +272,16 @@ below `card_min`, the strip just shows fewer and scrolls. `--dg-gap` must carry 
 
 `initCarousel(dg)` reveals `.dg-arrow` only when the track overflows, scrolls one card
 per click, wraps at the ends when `data-loop="1"` else `disabled`s the end arrow. The
-intended position is tracked in a `target` variable, **not** read back from
-`scrollLeft` (which lags during a smooth scroll, so rapid clicks would collapse onto
-one step); a 140 ms settle timer re-syncs the arrow state after the last scroll event.
+intended position is tracked in a `target` variable, **not** read back from the track
+on each click (`scrollLeft` lags during a smooth scroll, so rapid clicks would collapse
+onto one step); a 140 ms settle timer re-syncs the arrow state after the last scroll
+event. All positions count from the start of the strip: `position()` is
+`abs(scrollLeft)` and `scrollToPosition()` negates on write when the track is
+right-to-left, where `scrollLeft` runs from 0 to `-max`. A `focusin` with
+`:focus-visible` scrolls the card into view, which Chrome skips when a fraction of a
+pixel of it already shows.
 A `sync()` on every `scroll` / `scrollend` / `resize` also updates the `.dg-count`
-pill — it is moved onto the current first-visible card (`round(scrollLeft / step)`,
+pill — it is moved onto the current first-visible card (`round(position() / step)`,
 clamped) and its number rewritten.
 
 ### Lightbox
@@ -319,7 +324,14 @@ One `.dg-lb` element, built lazily on the first card click and reused. Structure
 - **Close.** The `×`, a click on the backdrop (outside the frame), or `Esc`.
 - **Keyboard.** `←`/`→` navigate; `Tab` is trapped across the visible, enabled
   buttons; focus moves to `×` on open and returns to the opening `.dg-card__link` on
-  close. `role="dialog"`, `aria-modal="true"`.
+  close. `role="dialog"`, `aria-modal="true"`. The `keydown` listener sits on
+  `document` while the lightbox is open, the dialog is focusable (`tabindex="-1"`), and
+  a zone button that becomes `disabled` under focus hands it to `×` — so focus falling
+  to `<body>` cannot switch the keys off.
+- **Stale callbacks.** `lbState.run` counts opening, paging and closing. Every image
+  `onload`, `begin()` and `finish()` remembers the number it was started under and does
+  nothing if it has moved on, so a slow image cannot overwrite a later one or show up
+  in another gallery.
 - **Scroll lock.** `<html>` gets `overflow:hidden` plus a `padding-right` equal to the
   scrollbar width, restored on close.
 - **Image swap.** On open / reduced motion, `showLightboxImage()` loads the new image
@@ -405,7 +417,7 @@ Every `PLG_CONTENT_DINKYGALLERY_*` key referenced by the XML must exist in **bot
 | `{gallery}` in a `<code>`/`<pre>` | left as literal text (best effort) |
 | `{gallery}` in a non-`mod_custom` module | left as literal text (v1 targets article views + Custom HTML modules) |
 | feed / `tmpl=component` / `print=1` / non-HTML | plain `<ul class="dg-plain">`, no assets |
-| RTL (`[dir=rtl]`) | carousel arrows and lightbox nav zones mirrored (minimal) |
+| RTL (`[dir=rtl]`) | carousel, its arrows, lightbox nav zones and their chevrons mirrored; arrow keys and slide direction are not |
 | two `onContentPrepare` passes | idempotent — rendered markup has no `{gallery` |
 
 ---

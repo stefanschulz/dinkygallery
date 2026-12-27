@@ -68,9 +68,23 @@
     background: rgba(0, 0, 0, 0.06);
 }
 
+/* Drawn inside the card: the strip clips anything outside it, and the next card
+   covers the rest. The transparent outline shows up in forced-colours mode. */
 .dg-card__link:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+}
+
+/* A white band between two black ones: it shows on light and dark pictures, and
+   against light and dark page backgrounds. */
+.dg-card__link:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid #000;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px #000;
+    pointer-events: none;
 }
 
 .dg-card__img {
@@ -234,6 +248,12 @@
 
     opacity: 0;
     transition: opacity 120ms ease;
+}
+
+/* The dialog takes focus when a bare part of it is clicked; a ring around the whole
+   viewport would say nothing. */
+.dg-lb:focus {
+    outline: none;
 }
 
 .dg-lb[hidden] {
@@ -481,6 +501,19 @@
 [dir="rtl"] .dg-lb__zone--next {
     right: auto;
     left: 0;
+}
+
+/* The chevrons move to the outer edge of their zone and point outwards again. */
+[dir="rtl"] .dg-lb__zone--prev::before {
+    left: auto;
+    right: 1.25rem;
+    transform: translateY(-50%) rotate(-45deg);
+}
+
+[dir="rtl"] .dg-lb__zone--next::before {
+    right: auto;
+    left: 1.25rem;
+    transform: translateY(-50%) rotate(135deg);
 }
 
 /* ------------------------------------------------------------ reduced motion */

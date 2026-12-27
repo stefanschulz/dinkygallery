@@ -90,9 +90,13 @@ literal text.
 screen, dropping to fewer (never narrower than `card_min`) as the screen narrows. It is
 a CSS scroll-snap strip: it scrolls by touch, trackpad, wheel and the scrollbar with no
 JavaScript at all. With JavaScript, previous / next arrows appear and each scrolls the
-strip by one card; at the ends they are disabled unless the gallery loops.
+strip by one card; at the ends they are disabled unless the gallery loops. A card
+reached with the keyboard gets a black-and-white ring and is scrolled into view. On
+right-to-left pages the strip runs from the right and the arrows follow it.
 
-**The lightbox** — clicking a card opens one modal viewer (built once, reused). The
+**The lightbox** — clicking a card opens one modal viewer (built once, reused; a
+`Ctrl` / `⌘` / `Shift` / `Alt` click or a middle click keeps the browser's own
+behaviour, as on any link). The
 image is fitted by aspect ratio (`contain`) inside a fixed-size frame
 (`lightbox_size` % of the viewport). Navigation: the **left third** of the frame is
 "previous", the **right third** is "next"; the **middle third** does nothing unless

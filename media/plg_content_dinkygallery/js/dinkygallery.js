@@ -17,7 +17,7 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').mat
  * gallery loops.
  *
  * The intended scroll position is tracked in `target` rather than read back from
- * `track.scrollLeft` on every click — during a smooth scroll `scrollLeft` lags,
+ * the track on every click — during a smooth scroll `scrollLeft` lags,
  * so rapid clicks would otherwise collapse onto one step.
  *
  * @param {HTMLElement} dg  The .dg container.
@@ -32,6 +32,15 @@ function initCarousel(dg) {
     }
 
     const loop = dg.dataset.loop === '1';
+
+    // Positions count from the start of the strip. In a right-to-left page
+    // `scrollLeft` runs from 0 down to -max, so it is never used directly.
+    const position = () => Math.abs(track.scrollLeft);
+    const scrollToPosition = (x, behavior) => {
+        const rtl = getComputedStyle(track).direction === 'rtl';
+
+        track.scrollTo({ left: rtl ? -x : x, behavior });
+    };
 
     const maxScroll = () => Math.max(0, track.scrollWidth - track.clientWidth);
     const overflows = () => maxScroll() > 1;
@@ -55,7 +64,7 @@ function initCarousel(dg) {
         }
 
         const step = stepSize();
-        let index = step > 0 ? Math.round(track.scrollLeft / step) : 0;
+        let index = step > 0 ? Math.round(position() / step) : 0;
         index = Math.max(0, Math.min(cardCount - 1, index));
 
         const link = track.querySelectorAll('.dg-card')[index].querySelector('.dg-card__link');
@@ -68,7 +77,7 @@ function initCarousel(dg) {
     };
 
     let programmatic = false;
-    let target = track.scrollLeft;
+    let target = position();
     let settleTimer = 0;
 
     const sync = () => {
@@ -80,7 +89,7 @@ function initCarousel(dg) {
         window.clearTimeout(settleTimer);
         settleTimer = window.setTimeout(() => {
             programmatic = false;
-            target = track.scrollLeft;
+            target = position();
             sync();
         }, 140);
     };
@@ -90,7 +99,7 @@ function initCarousel(dg) {
         // `target` cannot drift. Mid-animation, keep accumulating so a burst of
         // clicks steps that many cards instead of collapsing onto one.
         if (!programmatic) {
-            target = track.scrollLeft;
+            target = position();
         }
 
         const max = maxScroll();
@@ -106,7 +115,7 @@ function initCarousel(dg) {
 
         target = dest;
         programmatic = true;
-        track.scrollTo({ left: dest, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+        scrollToPosition(dest, REDUCED_MOTION ? 'auto' : 'smooth');
         settle();
     };
 
@@ -123,12 +132,20 @@ function initCarousel(dg) {
             return;
         }
 
-        prev.disabled = track.scrollLeft <= 1;
-        next.disabled = track.scrollLeft >= maxScroll() - 1;
+        prev.disabled = position() <= 1;
+        next.disabled = position() >= maxScroll() - 1;
     };
 
     prev.addEventListener('click', () => go(-1));
     next.addEventListener('click', () => go(1));
+
+    // The browser leaves a focused card where it is when a fraction of a pixel of it
+    // already shows, so bring a keyboard-focused one fully into view.
+    track.addEventListener('focusin', (e) => {
+        if (e.target.matches(':focus-visible')) {
+            e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    });
 
     // Fires after any scroll settles (user or programmatic) — cheap safety net for
     // the arrow state and the position pill.
@@ -138,7 +155,7 @@ function initCarousel(dg) {
     track.addEventListener('scroll', () => {
         // A scroll we did not start (touch, wheel, scrollbar) re-anchors target.
         if (!programmatic) {
-            target = track.scrollLeft;
+            target = position();
         }
 
         if (!rafPending) {
@@ -153,7 +170,7 @@ function initCarousel(dg) {
     }, { passive: true });
 
     window.addEventListener('resize', () => {
-        target = track.scrollLeft;
+        target = position();
         sync();
     }, { passive: true });
 
@@ -190,6 +207,9 @@ const lbState = {
     sliding: false,
     pendingDir: 0,
     fitImage: false,
+    // Counts opening, paging and closing. A load or timer callback that was started
+    // under an older number is out of date and does nothing.
+    run: 0,
 };
 
 /**
@@ -239,6 +259,8 @@ function buildLightbox() {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-label', t('PLG_CONTENT_DINKYGALLERY_ARIA_DIALOG', 'Image viewer'));
+    // Focusable, so a click on a bare part of the viewer keeps focus inside it.
+    el.tabIndex = -1;
     el.hidden = true;
     el.innerHTML =
         '<div class="dg-lb__backdrop" data-dg-close></div>'
@@ -278,7 +300,6 @@ function buildLightbox() {
     refs.mid.addEventListener('click', closeLightbox);
     refs.close.addEventListener('click', closeLightbox);
     refs.backdrop.addEventListener('click', closeLightbox);
-    el.addEventListener('keydown', onLightboxKeydown);
 
     return refs;
 }
@@ -332,6 +353,10 @@ function openLightbox(dg, startIndex, opener) {
 
     showLightboxImage(startIndex);
     LB.close.focus();
+
+    // On the document, not the dialog: keys must work wherever focus ends up
+    // (Safari, for one, does not focus a button that is clicked).
+    document.addEventListener('keydown', onLightboxKeydown);
 }
 
 /**
@@ -372,12 +397,17 @@ function showLightboxImage(i) {
     const link = lbState.links[i];
     const url = fullOf(link);
     const alt = altOf(link);
+    const run = ++lbState.run;
 
     window.clearTimeout(lbState.spinTimer);
     lbState.spinTimer = window.setTimeout(() => LB.el.classList.add('dg-lb--loading'), 150);
 
     const pre = new Image();
     pre.onload = pre.onerror = () => {
+        if (run !== lbState.run) {
+            return;
+        }
+
         window.clearTimeout(lbState.spinTimer);
         LB.el.classList.remove('dg-lb--loading');
         LB.img.src = url;
@@ -409,11 +439,17 @@ function applyImageState(i) {
     });
 
     const atEnds = !lbState.loop && n > 1;
+    const focused = document.activeElement;
 
     LB.prev.disabled = atEnds && i <= 0;
     LB.next.disabled = atEnds && i >= n - 1;
     LB.prev.setAttribute('aria-disabled', String(LB.prev.disabled));
     LB.next.setAttribute('aria-disabled', String(LB.next.disabled));
+
+    // A button that is disabled drops focus to <body>; keep it in the dialog.
+    if ((focused === LB.prev || focused === LB.next) && focused.disabled) {
+        LB.close.focus();
+    }
 
     LB.count.hidden = n <= 1;
     LB.count.textContent = (i + 1) + ' / ' + n;
@@ -482,6 +518,7 @@ function slideToImage(i, dir) {
     const url = fullOf(link);
     const outgoing = LB.img;
     const shift = LB.stage.clientWidth || LB.frame.clientWidth || 1000;
+    const run = ++lbState.run;
 
     const incoming = new Image();
     incoming.className = 'dg-lb__img';
@@ -494,19 +531,13 @@ function slideToImage(i, dir) {
 
     let started = false;
     const begin = () => {
-        if (started) {
+        if (started || run !== lbState.run) {
             return;
         }
 
         started = true;
         window.clearTimeout(lbState.spinTimer);
         LB.el.classList.remove('dg-lb--loading');
-
-        if (LB.el.hidden) {
-            lbState.sliding = false;
-
-            return;
-        }
 
         LB.stage.appendChild(incoming);
         LB.img = incoming;
@@ -522,7 +553,7 @@ function slideToImage(i, dir) {
 
         let done = false;
         const finish = () => {
-            if (done) {
+            if (done || run !== lbState.run) {
                 return;
             }
 
@@ -533,11 +564,8 @@ function slideToImage(i, dir) {
             LB.stage.classList.remove('dg-lb__stage--sliding');
             incoming.style.transform = '';
             lbState.sliding = false;
-
-            if (!LB.el.hidden) {
-                applyImageState(i);
-                flushPendingNav();
-            }
+            applyImageState(i);
+            flushPendingNav();
         };
 
         const fallback = window.setTimeout(finish, 450);
@@ -560,6 +588,8 @@ function closeLightbox() {
         return;
     }
 
+    lbState.run++;
+    document.removeEventListener('keydown', onLightboxKeydown);
     window.clearTimeout(lbState.spinTimer);
     LB.el.classList.remove('dg-lb--open', 'dg-lb--loading');
 
@@ -648,11 +678,13 @@ function trapFocus(e) {
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     const active = document.activeElement;
+    // False on the dialog itself and on anything behind it.
+    const onControl = focusable.includes(active);
 
-    if (e.shiftKey && (active === first || !LB.el.contains(active))) {
+    if (e.shiftKey && (active === first || !onControl)) {
         e.preventDefault();
         last.focus();
-    } else if (!e.shiftKey && (active === last || !LB.el.contains(active))) {
+    } else if (!e.shiftKey && (active === last || !onControl)) {
         e.preventDefault();
         first.focus();
     }
@@ -696,6 +728,12 @@ function init() {
         const dg = link.closest('.dg[data-dg]');
 
         if (!dg) {
+            return;
+        }
+
+        // The card is a real link: leave "open in a new tab / window" and
+        // download clicks to the browser.
+        if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
             return;
         }
 
