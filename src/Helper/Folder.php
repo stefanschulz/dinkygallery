@@ -21,9 +21,10 @@ use Joomla\CMS\Uri\Uri;
  * Resolves a gallery folder name to a validated absolute path and lists the images
  * inside it.
  *
- * The resolved real path must stay inside JPATH_ROOT/<base_directory>; anything with
- * "..", a leading slash, a non-existent target or a path that escapes the base is
- * rejected (resolve() returns null and getError() explains why). Image sizes come from
+ * The resolved real path must stay inside JPATH_ROOT/<base_directory>. A leading slash
+ * is dropped and backslashes are read as "/"; anything with "..", a non-existent target
+ * or a path that escapes the base is rejected (resolve() returns null and getError()
+ * explains why). Image sizes come from
  * ImageInfo, which caches them per request.
  *
  * When a Thumbnailer is supplied, each listed image also carries a "src" (a mid-size
@@ -132,7 +133,7 @@ final class Folder
         $this->error = '';
 
         // A leading slash is tolerated (sigplus treats "/x" and "x" the same, both
-        // under the base); ".." and backslashes are not.
+        // under the base) and backslashes become "/"; ".." is not accepted.
         $name = ltrim(trim(str_replace('\\', '/', $folderName)), '/');
 
         if ($name === '' || str_contains($name, '..')) {

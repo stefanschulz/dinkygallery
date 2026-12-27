@@ -153,7 +153,7 @@ request, shared by every gallery on the page, so they share its time budget.
 
 - `resolve($name)` → absolute real path (a directory **or** a single image file) or
   `null`; `getError()` explains a `null`. A leading slash is stripped (sigplus treats
-  `/x` and `x` alike); `..` and backslashes are rejected, as is a non-existent target,
+  `/x` and `x` alike) and backslashes are read as `/`; `..` is rejected, as is a non-existent target,
   a non-image non-directory, or a real path outside `realpath(JPATH_ROOT/base_directory)`.
 - `images($abs, $relBase, $sort)` → `[{url, src, srcset, full, alt, w, h}]` for a
   directory. Non-dotfile files whose lower-cased extension is in the set;
@@ -327,8 +327,8 @@ One `.dg-lb` element, built lazily on the first card click and reused. Structure
   loaded image's `naturalWidth / naturalHeight` (from `showLightboxImage`'s preload
   and `slideToImage`'s incoming, so the frame morphs while sliding). `.dg-lb__stage`
   is `inset: var(--dg-lb-padding)` (image off the frame edge); each `.dg-lb__img`
-  inside it is `position:absolute; inset:0; margin:auto; max-width/height:100%;
-  object-fit:contain`.
+  inside it is `position:absolute; inset:0; width/height:100%; object-fit:contain`, so
+  a small image is enlarged to the frame as well as a large one shrunk.
 - **Per-gallery config travels on `.dg`.** `openLightbox()` copies `data-size` →
   `--dg-size`, `data-backdrop` (percent) → `--dg-backdrop` (0–1), `data-lb-color`
   (an `r, g, b` triplet) → `--dg-lb-rgb`, `data-lb-pad` → `--dg-lb-padding`,
@@ -384,7 +384,7 @@ Four fieldsets (admin tabs): `basic` (media source + carousel), `lightbox`,
 | parameter | type | default | consumed in |
 |---|---|---|---|
 | `base_directory` | text | `images` | `Folder` (resolve + safety) |
-| `image_extensions` | text | `jpg,jpeg,png,webp,gif,avif` | `DinkyGallery::extensionList()` → `Folder` |
+| `image_extensions` | text | `jpg,jpeg,png,webp,gif,avif` | `Sanitize::extensionList()` → `Folder` |
 | `sort_order` | list `asc`/`desc` | `asc` | `Folder::images()` (option `sort`) |
 | `visible_cards` | number | `3` | `--dg-cards` / `data-cards` (option `cards`), `sizes` |
 | `card_aspect` | list | `4/3` | `--dg-aspect` via `cssAspect()` (option `aspect`) |

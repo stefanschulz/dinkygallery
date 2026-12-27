@@ -23,7 +23,7 @@ DinkyMetrics fährt ein dreistufiges Modell:
 | `tests/Unit/` | reine Logik | PHPUnit, Mini-`bootstrap.php` (nur `_JEXEC` + Autoload), Data-Provider |
 | `tests/Integration/` | was echt sein muss (dort: Zähl-SQL) | einfaches PHP-Skript **im Docker-Stack**, echte Umgebung, **keine Mocks** |
 | `tests/parity/` | JS ↔ PHP (dort: Zahlenformat) | geteilte Fixture, beide Seiten prüfen dagegen |
-| Infra | `composer.json` nur `require-dev`; `phpcs` PSR-12 (LineLength 160 = Warnung); `.docker/*.sh` | **kein CI** in v1 |
+| Infra | `composer.json` nur `require-dev`; `phpcs` PSR-12 (LineLength 160 = Warnung); `.docker/*.sh` | **kein CI** in v1 (seit 1.5.1: CI- und Release-Workflow unter `.github/workflows/`) |
 
 **Übertragbarkeit:** `Shortcode`, `Render` und `Thumbnailer` haben **keine
 Joomla-Abhängigkeit** (nur der `_JEXEC`-Wächter) und sind vollständig unit-testbar.
@@ -79,7 +79,7 @@ Warnungen), `composer run test` (leer/grün), `phing package` unverändert, ZIP 
 | `RenderTest` | `Render::carousel()` + `plain()` | `data-*` + `--dg-*` aus Optionen; `dg-count` nur bei `total>1`; `srcset`/`sizes` nur bei nicht-leerem `srcset`; `href`/`data-full` = `full`; **kein `data-w`/`data-h`** (Regressionswächter); HTML-Escaping `alt`/`url` (XSS); `cards`≥1, `size` 10–100 |
 | `SanitizeTest` | die 7 ausgelagerten Funktionen | `cssLength('0')→'0px'`, `'red;}'`→Fallback, `'10'`→Fallback; `hexToRgb('#abc')`, `'#gg..'`→`0, 0, 0`; `thumbDirName('../x')`/`'a/b'`→`.thumbs`; `widthList('1600,480,480')→[480,1600]`, `'12000'`/`'0'` verworfen, `''`→Default; `cssAspect`/`lightboxAspect`-Normalisierung inkl. `W:H`→`W/H` |
 | `ThumbnailerTest` (`@requires extension gd`) | `Thumbnailer::ensure()` + `prune()`, Temp-Verzeichnis + GD-erzeugte Testbilder | Breiten ≥ Quellbreite übersprungen; `large-` nur über Cap, sonst nicht; Dateiname-Hash aus mtime+size+quality stabil; **mtime-Bump → neuer Hash + alte Derivate gepruned**; Fremddatei (`notes.txt`) in `.thumbs` bleibt; leerer `.thumbs` per `rmdir` entfernt; WebP-Skip wenn `gd_info()['WebP Support']` fehlt (bedingte Assertion) |
-| `FolderResolveTest` | `Folder::resolve()` mit `\define('JPATH_ROOT', $tmp)` + Temp-Baum | akzeptiert Unterordner **und** Einzelbild; weist `..`, Backslash, außerhalb-Basis, nicht-Bild-nicht-Ordner ab; führender Slash gestrippt (`/x` ≡ `x`) |
+| `FolderResolveTest` | `Folder::resolve()` mit `\define('JPATH_ROOT', $tmp)` + Temp-Baum | akzeptiert Unterordner **und** Einzelbild; weist `..` (auch mit Backslash), außerhalb-Basis, nicht-Bild-nicht-Ordner ab; Backslash wird als `/` gelesen; führender Slash gestrippt (`/x` ≡ `x`) |
 
 ### Phase 4 — `tests/Integration/gallery.php` (+ `.docker/gallery.sh`)
 
@@ -116,6 +116,8 @@ eigener `spl_autoload_register` für den `src/`-Prefix.
 ## Bewusst nicht
 
 - **Kein CI** in v1 — wie DinkyMetrics: `phpcs` / `phpunit` / `phing` lokal.
+  Überholt seit 1.5.1: `.github/workflows/ci.yml` und `release.yml` prüfen und
+  veröffentlichen.
 - **Keine DB- oder Filesystem-Mocks** — was echt sein muss, läuft im `.docker`-Stack.
 - **Kein Test des Browser-Verhaltens** (Karussell-Scroll, Lightbox-Fokusfalle) —
   bleibt QA-Checkliste + manuelle Sichtung wie bisher.

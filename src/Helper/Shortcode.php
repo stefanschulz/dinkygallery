@@ -29,7 +29,7 @@ namespace TheLoom\Plugin\Content\DinkyGallery\Helper;
  * name="value" pairs follow; an unusable value is ignored. The closing-tag form takes the folder (or single image file) from the text between
  * the tags; the opening attributes are parsed the same way, so any recognised
  * DinkyGallery attribute still applies while sigplus-only ones (width, height,
- * alignment, deftitle, lightbox, …) are ignored.
+ * alignment, lightbox, …) are ignored; sigplus's deftitle becomes the alt text.
  *
  * @since  1.0.0
  */

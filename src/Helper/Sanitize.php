@@ -22,7 +22,7 @@ namespace TheLoom\Plugin\Content\DinkyGallery\Helper;
  *
  * All methods are static and stateless.
  *
- * @since  1.6.0
+ * @since  1.5.1
  */
 final class Sanitize
 {

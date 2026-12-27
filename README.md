@@ -105,7 +105,8 @@ right-to-left pages the strip runs from the right and the arrows follow it.
 `Ctrl` / `⌘` / `Shift` / `Alt` click or a middle click keeps the browser's own
 behaviour, as on any link). The
 image is fitted by aspect ratio (`contain`) inside a fixed-size frame
-(`lightbox_size` % of the viewport). Navigation: the **left third** of the frame is
+(`lightbox_size` % of the viewport); an image smaller than the frame is enlarged to fit
+it, never cropped or distorted. Navigation: the **left third** of the frame is
 "previous", the **right third** is "next"; the **middle third** does nothing unless
 `middle_zone_action` / `middle=` is `close`. It closes on the **×** (top-right), on a
 click **outside the frame**, and on **Esc**; `←` / `→` navigate (with a slide

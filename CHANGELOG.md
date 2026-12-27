@@ -5,7 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Big or animated images no longer break a page, rotated photos appear upright and GIFs keep moving. The image viewer works better by keyboard and on slow connections, galleries work on right-to-left sites, and cached pages keep their images.
+Big or animated images no longer break a page, rotated photos appear upright and GIFs keep moving. Small images now fill the viewer, galleries work better with the keyboard and on right-to-left sites, and cached pages keep their images.
 
 ### Fixed
 - A photo too large for PHP's memory limit is shown as the original instead of causing an error 500.
@@ -31,6 +31,7 @@ Big or animated images no longer break a page, rotated photos appear upright and
 - An aspect ratio of `0` falls back to the default, and leftover temporary files are removed.
 
 ### Changed
+- The lightbox enlarges images that are smaller than its frame.
 - All cached copies are made anew once after the update.
 - The quality setting applies to JPEG and WebP only; PNG copies are always compressed as far as possible.
 - The debug comment counts deferred copies and says why an image got none.
@@ -91,7 +92,8 @@ Big or animated images no longer break a page, rotated photos appear upright and
     that are no longer current — replaced image, dropped width, deleted
     original — are removed, and only files matching the plugin's own naming
     pattern are ever touched. An emptied cache folder is deleted. A full
-    manual reset is deleting the `.thumbs` folders (e.g. in Media Manager).
+    manual reset is deleting the `.thumbs` folders over FTP or the host's file
+    manager; Joomla's Media Manager does not show dot folders.
   - `thumb_quality` (default `82`) drives the JPEG / WebP encoder; PNG and
     GIF stay lossless. A format GD cannot handle (typically AVIF) or a
     missing GD extension falls back to the original everywhere.
