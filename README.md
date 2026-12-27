@@ -55,8 +55,10 @@ per article — each becomes an independent gallery.
 ```
 
 - **Bare form** — everything after `gallery ` up to `}` is the folder name.
-- **Attribute form** — space-separated `name="value"` pairs (quoted or bare). A leading
-  bare word is still taken as the folder. Unknown attributes are ignored.
+- **Attribute form** — space-separated `name="value"` pairs (quoted or bare). Anything
+  before the first `name=` is the folder, spaces included
+  (`{gallery summer party cards="4"}`). Unknown attributes are ignored, and so is a
+  value that makes no sense (`cards="abc"`, `size=""`): the plugin setting applies then.
 - **Closing-tag form** (sigplus compatibility) — the folder, or a single image file,
   is the text between `{gallery …}` and `{/gallery}`. Recognised attributes in the
   opening tag still apply; sigplus-only ones are ignored. A leading `/` on the path is
@@ -67,7 +69,7 @@ per article — each becomes an independent gallery.
 | `folder` | `base_directory` is the root; this is the sub-folder | folder name, may be nested (`events/2026`) |
 | `cards` | `visible_cards` | integer ≥ 1 |
 | `size` | `lightbox_size` | 10–100 (percent of the viewport) |
-| `loop` | `lightbox_loop` | `0` / `1` |
+| `loop` | `lightbox_loop` | `0` / `1` (also `no` / `yes`, `false` / `true`, `off` / `on`) |
 | `sort` | `sort_order` | `asc` / `desc` |
 | `middle` | `middle_zone_action` | `none` / `close` |
 | `gap` | `card_gap` | a CSS length (`0`, `12px`, `1rem`) |
@@ -83,6 +85,11 @@ ignored. Images are sorted by filename, natural order.
 
 A `{gallery …}` inside an unclosed `<code>` or `<pre>` (best effort) is left as
 literal text.
+
+Shortcodes may be written in any editor: what the editor turns into HTML (`&amp;`,
+non-breaking spaces, formatting tags around the folder name) is read as the plain text
+you typed. A paragraph that holds nothing but shortcodes is removed around the gallery,
+so no empty paragraphs are left.
 
 ## What renders
 

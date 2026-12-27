@@ -119,7 +119,7 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
 
         // Smart Search: strip the tags (both forms), never touch the index.
         if ($context === 'com_finder.indexer') {
-            $item->text = preg_replace('#\{gallery\b[^}]*\}(?:[^{}]*\{/gallery\})?#i', '', $item->text) ?? $item->text;
+            $item->text = (new Shortcode())->strip($item->text);
 
             return;
         }
@@ -181,7 +181,10 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
             $config['thumb_large'],
             $config['thumb_prune']
         );
-        $matches = (new Shortcode())->find($text);
+        $shortcode = new Shortcode();
+        // Galleries that have a paragraph to themselves lose it, before offsets are taken.
+        $text    = $shortcode->unwrap($text);
+        $matches = $shortcode->find($text);
         $labels = [
             'carousel' => Text::_('PLG_CONTENT_DINKYGALLERY_ARIA_CAROUSEL'),
             'prev'     => Text::_('PLG_CONTENT_DINKYGALLERY_ARIA_PREV'),
@@ -248,16 +251,21 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
 
             $gap    = Sanitize::cssLength((string) $options['gap']);
             $aspect = Sanitize::cssAspect((string) $options['aspect']);
+            // The values the markup carries, so that the debug comment says the same.
             $cards  = max(1, (int) $options['cards']);
+            $size   = min(100, max(10, (int) $options['size']));
+            $loop   = (int) $options['loop'] === 1 ? 1 : 0;
+            $middle = $options['middle'] === 'close' ? 'close' : 'none';
+            $sort   = $options['sort'] === 'desc' ? 'desc' : 'asc';
 
             $markup = $isHtml
                 ? Render::carousel(
                     $images,
                     [
-                        'cards'    => $options['cards'],
-                        'size'     => $options['size'],
-                        'loop'     => $options['loop'],
-                        'middle'   => $options['middle'],
+                        'cards'    => $cards,
+                        'size'     => $size,
+                        'loop'     => $loop,
+                        'middle'   => $middle,
                         'gap'      => $gap,
                         'aspect'   => $aspect,
                         'sizes'    => '(min-width: 1200px) ' . (int) round(1200 / $cards)
@@ -277,9 +285,9 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
 
             $count = \count($images);
             $tagLog[$match['start']] = $at . ': ' . $count . ' image' . ($count === 1 ? '' : 's')
-                . ' (cards=' . (int) $options['cards'] . ' size=' . (int) $options['size']
-                . ' loop=' . (int) $options['loop'] . ' sort=' . $options['sort']
-                . ' middle=' . $options['middle'] . ' gap=' . $gap
+                . ' (cards=' . $cards . ' size=' . $size
+                . ' loop=' . $loop . ' sort=' . $sort
+                . ' middle=' . $middle . ' gap=' . $gap
                 . ' aspect=' . $aspect . ') [' . $absPath . ']';
         }
 

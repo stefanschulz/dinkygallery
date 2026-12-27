@@ -19,6 +19,10 @@ Big or animated images no longer break a page, rotated photos appear upright and
 - `Ctrl`, `Cmd`, `Shift`, `Alt` and middle clicks on a card behave like on any other link.
 - Right-to-left pages: the carousel arrows work and the lightbox arrows point outwards.
 - A card focused with the keyboard now has a visible ring and is scrolled into view.
+- Folder names with `&`, spaces or umlauts work as an editor stores them, also before attributes.
+- Invalid `cards`, `size`, `loop`, `sort` or `middle` values fall back to the plugin setting; `loop="yes"` works.
+- Shortcodes of other extensions that start with `{gallery-` are no longer removed.
+- A gallery on its own line no longer leaves empty paragraphs around it.
 
 ### Changed
 - All cached copies are made anew once after the update.

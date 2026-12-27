@@ -11,6 +11,7 @@
 
 namespace TheLoom\Plugin\Content\DinkyGallery\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TheLoom\Plugin\Content\DinkyGallery\Helper\Shortcode;
 
@@ -179,5 +180,117 @@ final class ShortcodeTest extends TestCase
 
         $this->assertSame('code-block', $matches[0]['skip']);
         $this->assertNull($matches[1]['skip']);
+    }
+
+    /**
+     * Shortcodes as an HTML editor stores them.
+     *
+     * @return array<string, array{string, array<string, string>}>
+     */
+    public static function markup(): array
+    {
+        return [
+            'ampersand'           => ['{gallery Rock &amp; Roll}', ['folder' => 'Rock & Roll']],
+            'nbsp in a name'      => ['{gallery mein&nbsp;ordner}', ['folder' => 'mein ordner']],
+            'literal nbsp'        => ["{gallery mein\u{A0}ordner}", ['folder' => 'mein ordner']],
+            'nbsp between pairs'  => ['{gallery folder="x"&nbsp;cards="4"}', ['folder' => 'x', 'cards' => '4']],
+            'nbsp after the name' => ['{gallery&nbsp;x}', ['folder' => 'x']],
+            'tags between'        => ['{gallery}<span>gallery-02</span>{/gallery}', ['folder' => 'gallery-02']],
+            'paragraphs between'  => ['{gallery}</p><p>a/b</p><p>{/gallery}', ['folder' => 'a/b']],
+            'tags in the body'    => ['{gallery <strong>pics</strong>}', ['folder' => 'pics']],
+            'encoded alt text'    => ['{gallery folder="x" deftitle="M&amp;S"}', ['folder' => 'x', 'deftitle' => 'M&S']],
+            // Decoded, so that Folder::resolve() sees the dots and refuses them.
+            'encoded dots'        => ['{gallery &#46;&#46;/x}', ['folder' => '../x']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('markup')]
+    public function testReadsArticleHtmlAsTheAuthorTypedIt(string $tag, array $options): void
+    {
+        $matches = $this->find("a $tag b");
+
+        $this->assertCount(1, $matches);
+        $this->assertSame($options, $matches[0]['options']);
+        $this->assertSame($tag, substr("a $tag b", $matches[0]['start'], $matches[0]['length']));
+    }
+
+    /**
+     * @return array<string, array{string, array<string, string>}>
+     */
+    public static function bodies(): array
+    {
+        $x = ['folder' => 'x'];
+
+        return [
+            'umlaut and space'    => ['über uns cards="4"', ['folder' => 'über uns', 'cards' => '4']],
+            'name with a space'   => ['mein ordner cards="4"', ['folder' => 'mein ordner', 'cards' => '4']],
+            'quoted leading name' => ["'mein ordner' cards=4", ['folder' => 'mein ordner', 'cards' => '4']],
+            'spaces around ='     => ['x cards = 4', $x + ['cards' => '4']],
+            'unquoted umlaut'     => ['folder=über', ['folder' => 'über']],
+            'quotes inside'       => ['x deftitle=\'Say "hi"\'', $x + ['deftitle' => 'Say "hi"']],
+            'empty cards'         => ['x cards=""', $x],
+            'word for cards'      => ['x cards="abc"', $x],
+            'no cards'            => ['x cards="0"', $x],
+            'empty size'          => ['x size=""', $x],
+            'percent size'        => ['x size="80%"', $x + ['size' => '80']],
+            'loop yes'            => ['x loop="yes"', $x + ['loop' => '1']],
+            'loop off'            => ['x loop="OFF"', $x + ['loop' => '0']],
+            'loop nonsense'       => ['x loop="maybe"', $x],
+            'sort capitals'       => ['x sort="DESC"', $x + ['sort' => 'desc']],
+            'sort nonsense'       => ['x sort="random"', $x],
+            'middle nonsense'     => ['x middle="x"', $x],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    #[DataProvider('bodies')]
+    public function testFolderNamesAndAttributeValues(string $body, array $options): void
+    {
+        $this->assertSame($options, $this->find("{gallery $body}")[0]['options']);
+    }
+
+    public function testAnotherExtensionsShortcodeIsLeftAlone(): void
+    {
+        $text = 'a {gallery-xyz a} b {galleryfoo} c';
+
+        $this->assertSame([], $this->find($text));
+        $this->assertSame($text, (new Shortcode())->strip($text));
+    }
+
+    public function testStripRemovesEveryForm(): void
+    {
+        $text = 'a{gallery}b{gallery x}c{gallery folder="x"}d{gallery}x{/gallery}e{gallery&nbsp;x}f';
+
+        $this->assertSame('abcdef', (new Shortcode())->strip($text));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function paragraphs(): array
+    {
+        return [
+            'alone'            => ['<p>{gallery x}</p>', '{gallery x}'],
+            'attributes, br'   => ["<p class=\"c\">\n {gallery x}<br />&nbsp;</p>", '{gallery x}'],
+            'two of them'      => ['<p>{gallery a}<br>{gallery b}</p>', "{gallery a}\n{gallery b}"],
+            'closing form'     => ['<p>{gallery}x{/gallery}</p>', '{gallery}x{/gallery}'],
+            'across lines'     => ['<p>{gallery}</p><p>x</p><p>{/gallery}</p>', '{gallery}</p><p>x</p><p>{/gallery}'],
+            'neighbours stay'  => ['<p>a</p><p>{gallery x}</p><p>b</p>', '<p>a</p>{gallery x}<p>b</p>'],
+            'text beside it'   => ['<p>see {gallery x}</p>', '<p>see {gallery x}</p>'],
+            'text between two' => ['<p>{gallery a} and {gallery b}</p>', '<p>{gallery a} and {gallery b}</p>'],
+            'inside pre'       => ['<pre><p>{gallery x}</p></pre>', '<pre><p>{gallery x}</p></pre>'],
+            'not ours'         => ['<p>{gallery-xyz a}</p>', '<p>{gallery-xyz a}</p>'],
+        ];
+    }
+
+    #[DataProvider('paragraphs')]
+    public function testUnwrapsAParagraphThatOnlyHoldsShortcodes(string $in, string $out): void
+    {
+        $this->assertSame($out, (new Shortcode())->unwrap($in));
     }
 }

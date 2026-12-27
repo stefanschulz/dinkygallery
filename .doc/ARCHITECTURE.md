@@ -29,7 +29,7 @@ dinkygallery/
 ├── dinkygallery.xml                    # Manifest: namespace, files, <media>, the parameter form, update server
 ├── services/provider.php               # DI: registers the plugin as PluginInterface
 ├── src/Extension/DinkyGallery.php       # Orchestration: event, context guard, per-tag replace, asset load, debug comment
-├── src/Helper/Shortcode.php             # Regex find + shell-style attribute parse + <code>/<pre> skip
+├── src/Helper/Shortcode.php             # Regex find + attribute parse of article HTML, paragraph unwrap, <code>/<pre> skip
 ├── src/Helper/Folder.php                # Resolve + validate folder, list images, thumbnail wiring
 ├── src/Helper/ImageInfo.php             # Header facts per image file: displayed size, EXIF orientation, animation
 ├── src/Helper/Thumbnailer.php           # GD width-scaled derivative cache in <folder>/.thumbs, hash-keyed, self-pruning
@@ -78,6 +78,7 @@ onContentPrepare(ContentPrepareEvent)
   -> DinkyGallery::process($text)
        $isHtml = html document AND not tmpl=component / format!=html / print=1
        $config = config()                 (params -> resolved defaults + the option set)
+       $text    = Shortcode::unwrap($text)  (drop the <p> around shortcodes-only paragraphs)
        $matches = Shortcode::find($text)
        for each match, LAST first (byte offsets stay valid):
          skip (code/pre)      -> log, leave raw
@@ -120,17 +121,25 @@ are loaded**. The carousel and lightbox only exist on a normal HTML page.
 `{raw, start, length, options, skip}` (byte offsets). `options` is a partial map — only
 the keys the tag carries.
 
-- Match: `#\{gallery\b\s*(?<body>[^}]*)\}(?:(?<inner>[^{}]*)\{/gallery\})?#i` — the
-  `{/gallery}` and its inner text are optional, so both DinkyGallery's own form and
-  the **sigplus `{gallery …}path{/gallery}`** form match.
+- Match: `{gallery` followed by white space, `}`, a tag or a non-breaking space (so
+  `{gallery-xyz}` is left alone), then `[^}]*}` and optionally `[^{}]*{/gallery}` — so
+  both DinkyGallery's own form and the **sigplus `{gallery …}path{/gallery}`** form
+  match. `strip()` uses the same pattern for the search index.
+- Body and inner text are article HTML: tags are removed, then entities decoded, then
+  non-breaking spaces made plain. `raw`, `start` and `length` still refer to the
+  original text. `Folder::resolve()` checks the decoded name, so an encoded `..` is
+  refused like a literal one.
+- `unwrap($text)` replaces a `<p>` that holds only shortcodes (plus white space and
+  `<br>`) by the shortcodes, outside `<code>` / `<pre>`.
 - `skip = 'code-block'` when the text before the tag has an unclosed `<code`/`<pre`
   (open count > close count) — best effort.
-- Body with no `=` → `{folder: body}`. Body with `=` → the shell-style token grammar
-  `#(?<=\s|^)(?:([A-Za-z_][\w:.\-]*)=)?('…'|"…"|-?\d+(\.\d+)?|[\w:.\/\-]+)(?=\s|$)#`;
-  a leading un-named value is the folder; recognised keys are `folder`, `cards`, `size`,
-  `loop`, `sort`, `middle`, `gap`, `aspect`; `deftitle` is kept as a passthrough (it
-  becomes the alt text); the rest are ignored (so sigplus's `width`, `height`,
-  `lightbox`, … in the opening tag do no harm).
+- Body with no `=` → `{folder: body}`. Body with `=` → everything before the first
+  `name=` is the folder, then `name=value` pairs (value quoted, or bare up to the next
+  space). Recognised keys are `folder`, `cards`, `size`, `loop`, `sort`, `middle`,
+  `gap`, `aspect`; `deftitle` is kept as a passthrough (it becomes the alt text); the
+  rest are ignored (so sigplus's `width`, `height`, `lightbox`, … in the opening tag do
+  no harm). An unusable `cards`, `size`, `loop`, `sort` or `middle` value is dropped,
+  so the plugin setting applies.
 - **Closing-tag form:** when `{/gallery}` is present, the trimmed inner text becomes
   `folder` (overriding anything from the opening tag). It may name a directory or a
   single image file.
