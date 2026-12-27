@@ -165,8 +165,15 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
 
         $config = $this->config();
 
-        $thumbs = ($config['thumbs_enabled'] && \function_exists('imagecreatetruecolor'))
-            ? $this->thumbnailer ??= new Thumbnailer($config['thumb_dir'], $config['thumb_quality'])
+        // The plain list shows originals only, so it neither makes nor removes copies.
+        // A stale copy stays for a day, or for as long as Joomla may cache a page with it.
+        $thumbs = ($isHtml && $config['thumbs_enabled'] && \function_exists('imagecreatetruecolor'))
+            ? $this->thumbnailer ??= new Thumbnailer(
+                $config['thumb_dir'],
+                $config['thumb_quality'],
+                null,
+                max(86400, 60 * (int) $app->get('cachetime', 15))
+            )
             : null;
 
         // The counters run on across the request; the debug comment reports this text's share.
@@ -348,7 +355,7 @@ final class DinkyGallery extends CMSPlugin implements SubscriberInterface
         return [
             'base_directory'   => $base !== '' ? $base : 'images',
             'extensions'       => Sanitize::extensionList((string) $params->get('image_extensions', 'jpg,jpeg,png,webp,gif,avif')),
-            'card_min'         => trim((string) $params->get('card_min', '13rem')) ?: '13rem',
+            'card_min'         => Sanitize::cssLength((string) $params->get('card_min', '13rem'), '13rem'),
             'backdrop_opacity' => (int) $params->get('backdrop_opacity', 60),
             'lightbox_rgb'     => Sanitize::hexToRgb((string) $params->get('lightbox_color', '#000000')),
             'lightbox_padding' => Sanitize::cssLength((string) $params->get('lightbox_padding', '10px'), '10px'),

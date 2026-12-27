@@ -172,7 +172,8 @@ final class RenderTest extends TestCase
 
         $this->assertStringContainsString(
             '<a class="dg-card__link" href="/images/g/.thumbs/01.abc.large-1920x1440.jpg"'
-            . ' data-full="/images/g/.thumbs/01.abc.large-1920x1440.jpg">',
+            . ' data-full="/images/g/.thumbs/01.abc.large-1920x1440.jpg"'
+            . ' data-original="/images/g/01.jpg">',
             $html
         );
     }
@@ -188,6 +189,7 @@ final class RenderTest extends TestCase
         $this->assertStringContainsString('href="/images/g/01.jpg" data-full="/images/g/01.jpg"', $html);
         $this->assertStringContainsString('src="/images/g/01.jpg"', $html);
         $this->assertStringNotContainsString('width=', $html);
+        $this->assertStringNotContainsString('data-original', $html, 'nothing to fall back to');
     }
 
     public function testWidthAndHeightOmittedWhenUnknown(): void

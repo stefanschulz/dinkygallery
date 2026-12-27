@@ -40,7 +40,7 @@ final class Sanitize
     {
         $raw = str_replace(':', '/', trim($raw));
 
-        return preg_match('#^\d*\.?\d+(\s*/\s*\d*\.?\d+)?$#', $raw) === 1 ? $raw : '4/3';
+        return self::isRatio($raw) ? $raw : '4/3';
     }
 
     /**
@@ -61,7 +61,31 @@ final class Sanitize
             return 'image';
         }
 
-        return preg_match('#^\d*\.?\d+(\s*/\s*\d*\.?\d+)?$#', $raw) === 1 ? $raw : 'viewport';
+        return self::isRatio($raw) ? $raw : 'viewport';
+    }
+
+    /**
+     * A number or "W/H", every part above zero: CSS has no use for a ratio of 0.
+     *
+     * @param   string  $value  The trimmed value.
+     *
+     * @return  boolean
+     *
+     * @since   1.5.2
+     */
+    private static function isRatio(string $value): bool
+    {
+        if (preg_match('#^\d*\.?\d+(\s*/\s*\d*\.?\d+)?$#', $value) !== 1) {
+            return false;
+        }
+
+        foreach (explode('/', $value) as $part) {
+            if ((float) trim($part) <= 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -145,7 +169,8 @@ final class Sanitize
 
     /**
      * Sanitises the thumb_dir parameter to a single, safe path segment. A slash, "..",
-     * backslashes or an empty value fall back to ".thumbs".
+     * backslashes, "." (the gallery folder itself) or an empty value fall back to
+     * ".thumbs".
      *
      * @param   string  $raw  The thumb_dir parameter value.
      *
@@ -157,7 +182,7 @@ final class Sanitize
     {
         $name = trim(str_replace('\\', '/', $raw), " \t/");
 
-        if ($name === '' || str_contains($name, '/') || str_contains($name, '..')) {
+        if ($name === '' || $name === '.' || str_contains($name, '/') || str_contains($name, '..')) {
             return '.thumbs';
         }
 

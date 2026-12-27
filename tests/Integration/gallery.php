@@ -173,11 +173,12 @@ $cacheDir = $g12 . '/.thumbs';
 $check('.thumbs cache folder was created', is_dir($cacheDir));
 
 $cacheFiles = array_values(array_filter(scandir($cacheDir) ?: [], static fn ($e) => $e[0] !== '.'));
+// ".stale" beside an outdated copy records since when it has not been current.
 $check(
     'every cache file matches the derivative naming pattern',
     $cacheFiles !== [] && !array_filter(
         $cacheFiles,
-        static fn ($n) => !preg_match('/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+$/i', $n)
+        static fn ($n) => !preg_match('/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+(\.stale)?$/i', $n)
     )
 );
 

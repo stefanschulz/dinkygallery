@@ -81,8 +81,12 @@ final class Render
                 ? '<span class="dg-count" aria-hidden="true">1 / ' . $total . '</span>'
                 : '';
 
+            // Named so the script can fall back to it if the server will not serve a copy.
+            $url      = self::e($img['url']);
+            $original = ($url !== $src || $url !== $full) ? ' data-original="' . $url . '"' : '';
+
             $html .= '<li class="dg-card">'
-                . '<a class="dg-card__link" href="' . $full . '" data-full="' . $full . '">'
+                . '<a class="dg-card__link" href="' . $full . '" data-full="' . $full . '"' . $original . '>'
                 . '<img class="dg-card__img" src="' . $src . '" alt="' . self::e($img['alt']) . '"' . $set
                 . ' loading="lazy" decoding="async"' . $wh . '>'
                 . $count

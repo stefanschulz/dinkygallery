@@ -104,7 +104,7 @@ final class ThumbnailerTest extends TestCase
     public function testReplacingTheSourceInvalidatesAndPrunes(): void
     {
         $src = $this->jpeg('src.jpg', 1600, 1000);
-        $t   = new Thumbnailer('.thumbs', 82);
+        $t   = new Thumbnailer('.thumbs', 82, null, 0);
 
         $first = $t->ensure($src, [480, 768], 0);
         $oldNames = array_column($first['variants'], 'name');
@@ -133,7 +133,7 @@ final class ThumbnailerTest extends TestCase
     public function testPruneLeavesForeignFilesAlone(): void
     {
         $src = $this->jpeg('src.jpg', 1600, 1000);
-        $t   = new Thumbnailer('.thumbs', 82);
+        $t   = new Thumbnailer('.thumbs', 82, null, 0);
         $t->ensure($src, [480], 0);
 
         file_put_contents($this->thumbDir() . '/notes.txt', 'keep me');
@@ -148,7 +148,7 @@ final class ThumbnailerTest extends TestCase
     public function testPruneRemovesAnEmptiedCacheFolder(): void
     {
         $src = $this->jpeg('src.jpg', 1600, 1000);
-        $t   = new Thumbnailer('.thumbs', 82);
+        $t   = new Thumbnailer('.thumbs', 82, null, 0);
         $t->ensure($src, [480, 768], 0);
 
         $this->assertDirectoryExists($this->thumbDir());

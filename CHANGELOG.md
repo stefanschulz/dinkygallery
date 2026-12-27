@@ -5,7 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Big or animated images no longer break a page, rotated photos appear upright and GIFs keep moving. The image viewer stays usable by keyboard and on slow connections, and galleries work on right-to-left sites.
+Big or animated images no longer break a page, rotated photos appear upright and GIFs keep moving. The image viewer works better by keyboard and on slow connections, galleries work on right-to-left sites, and cached pages keep their images.
 
 ### Fixed
 - A photo too large for PHP's memory limit is shown as the original instead of causing an error 500.
@@ -23,6 +23,12 @@ Big or animated images no longer break a page, rotated photos appear upright and
 - Invalid `cards`, `size`, `loop`, `sort` or `middle` values fall back to the plugin setting; `loop="yes"` works.
 - Shortcodes of other extensions that start with `{gallery-` are no longer removed.
 - A gallery on its own line no longer leaves empty paragraphs around it.
+- Replacing a photo no longer breaks images on cached pages: outdated copies are deleted a day later.
+- Where the server blocks dot folders such as `.thumbs`, the originals are shown instead of empty cards.
+- `.` as cache subfolder no longer fills the gallery with copies of copies.
+- A minimum card width without a unit no longer squeezes the carousel.
+- Print and component views no longer create or delete thumbnails.
+- An aspect ratio of `0` falls back to the default, and leftover temporary files are removed.
 
 ### Changed
 - All cached copies are made anew once after the update.

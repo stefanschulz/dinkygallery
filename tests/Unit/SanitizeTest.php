@@ -39,6 +39,10 @@ final class SanitizeTest extends TestCase
             'incomplete falls back' => ['4/', '4/3'],
             'negative falls back'  => ['-1/2', '4/3'],
             'declaration breakout' => ['4/3;color:red', '4/3'],
+            'zero falls back'      => ['0', '4/3'],
+            'zero height'          => ['4/0', '4/3'],
+            'zero width'           => ['0/3', '4/3'],
+            'zero as a decimal'    => ['0.0/3', '4/3'],
         ];
     }
 
@@ -63,6 +67,8 @@ final class SanitizeTest extends TestCase
             'blank falls back'     => ['', 'viewport'],
             'word falls back'      => ['fullscreen', 'viewport'],
             'breakout falls back'  => ['3/2}', 'viewport'],
+            'zero falls back'      => ['0', 'viewport'],
+            'zero height'          => ['4/0', 'viewport'],
         ];
     }
 
@@ -80,6 +86,11 @@ final class SanitizeTest extends TestCase
         return [
             // A bare zero must gain a unit or the card calc() collapses.
             'zero gains a unit'        => ['0', null, '0px'],
+            // card_min, whose fallback is 13rem.
+            'card width without unit'  => ['13', '13rem', '13rem'],
+            'card width, a word'       => ['abc', '13rem', '13rem'],
+            'card width, breakout'     => ['1px;color:red', '13rem', '13rem'],
+            'card width kept'          => ['10rem', '13rem', '10rem'],
             'zero px stays'           => ['0px', null, '0px'],
             'pixels'                  => ['12px', null, '12px'],
             'rem with decimal'        => ['1.5rem', null, '1.5rem'],
@@ -169,6 +180,9 @@ final class SanitizeTest extends TestCase
             'parent falls back'    => ['../x', '.thumbs'],
             'bare dotdot falls back' => ['..', '.thumbs'],
             'backslash falls back'  => ['a\\b', '.thumbs'],
+            'the folder itself'     => ['.', '.thumbs'],
+            'the folder, padded'    => [' ./ ', '.thumbs'],
+            'space in a name'       => ['my thumbs', 'my thumbs'],
         ];
     }
 

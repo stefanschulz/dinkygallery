@@ -77,6 +77,7 @@ onContentPrepare(ContentPrepareEvent)
 
   -> DinkyGallery::process($text)
        $isHtml = html document AND not tmpl=component / format!=html / print=1
+                 (false: no Thumbnailer, so no copies are made or removed)
        $config = config()                 (params -> resolved defaults + the option set)
        $text    = Shortcode::unwrap($text)  (drop the <p> around shortcodes-only paragraphs)
        $matches = Shortcode::find($text)
@@ -146,7 +147,7 @@ the keys the tag carries.
 
 ### `Folder`
 
-Constructed once per request with `(base_directory, extensions[], ?Thumbnailer,
+Constructed once per processed text with `(base_directory, extensions[], ?Thumbnailer,
 thumbWidths[], thumbLarge, thumbPrune)`. The `Thumbnailer` is one instance per
 request, shared by every gallery on the page, so they share its time budget.
 
@@ -159,7 +160,7 @@ request, shared by every gallery on the page, so they share its time budget.
   `strnatcasecmp` sort, reversed for `desc`. `url` is `Uri::root(true)` + the relative
   path with each segment `rawurlencode`d. `w`/`h` from `ImageInfo::read()`, so as the
   browser shows the image; `null` when the file cannot be read. After the loop, if pruning is on, the folder's `.thumbs` is
-  swept of derivatives not referenced by any listed image.
+  swept of derivatives no listed image has referred to for the grace period.
 - `single($absFile, $relFile)` → a one-element list for a shortcode that points
   straight at an image file. The Extension picks `single()` vs `images()` on
   `is_file($absPath)`. Never prunes — it shares its `.thumbs` with sibling images.
@@ -200,9 +201,14 @@ GD only, no cropping. `ensure($srcAbs, $widths[], $largeMax)` returns
   is not tried again. PNG copies are written at compression level 9.
 - `made` / `reused` / `skipped` / `deferred` counters and `notes()` feed the debug
   comment. `keep` lists the current copies and markers for `prune()`.
-- `prune($dirAbs, $keep[])` deletes files in a `.thumbs` that match the name pattern
-  `/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+$/i` and are not in `$keep`; anything
-  not matching that pattern is left untouched. An emptied folder is `rmdir`-ed.
+- `prune($dirAbs, $keep[])` deals with files in a `.thumbs` that match the name pattern
+  `/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+$/i` and are not in `$keep`. They are not
+  deleted at once, because cached pages still refer to them: the first sweep that finds
+  one writes an empty `<name>.stale` beside it, and it goes once that mark is older than
+  the grace period (constructor argument; the Extension passes a day, or Joomla's
+  `cachetime` if longer). The mark is removed when the copy is current again. A
+  `<name>.<pid>.tmp` of an interrupted write is removed after an hour. Anything else is
+  left untouched, and an emptied folder is `rmdir`-ed.
 
 ### `ImageInfo`
 
@@ -225,7 +231,8 @@ path). Every attribute value goes through `htmlspecialchars(…, ENT_QUOTES)`.
 Static, stateless. The pure parameter / shortcode value sanitisers, pulled out of
 `DinkyGallery` so they can be unit tested on their own (`SanitizeTest`): `cssAspect`,
 `lightboxAspect`, `cssLength($raw, $fallback = '0px')`, `hexToRgb`, `extensionList`,
-`thumbDirName`, `widthList`. `config()` and `process()` call `Sanitize::*`. Several
+`thumbDirName`, `widthList`. A ratio needs every part above zero; `thumbDirName` refuses
+`.`, which would put the copies into the gallery folder itself. `config()` and `process()` call `Sanitize::*`. Several
 guard an injection surface — `cssLength` / `cssAspect` feed a `style` attribute,
 `thumbDirName` feeds a filesystem path — so anything not matching the expected shape
 falls back to a safe default rather than passing through.
@@ -264,7 +271,10 @@ files — **keep them stable**.
 `href` / `data-full` and `src` are the untouched original when thumbnailing is off or
 unavailable; `srcset` / `sizes` are then absent. `sizes` is
 `(min-width: 1200px) <1200/cards>px, <100/cards>vw`. The `<img>` `width`/`height` are
-omitted when `getimagesize` failed (which also means no thumbnails for that image). `.dg-count` is rendered on the first card only when the
+omitted when `getimagesize` failed (which also means no thumbnails for that image).
+Where `src` or `data-full` is a copy, the link also carries `data-original`: on an
+`error` of a card image or lightbox picture the script switches that card to the
+original once (a server that blocks dot folders answers 403 for `.thumbs`). `.dg-count` is rendered on the first card only when the
 gallery has more than one image; `initCarousel` then re-parents it onto the first
 visible card and rewrites the number as the strip scrolls (on `scroll`,
 `scrollend`, `resize` and after an arrow step).

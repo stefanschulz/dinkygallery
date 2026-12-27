@@ -104,6 +104,14 @@ final class Thumbnailer
     private array $notes = [];
 
     /**
+     * Seconds a stale derivative is kept.
+     *
+     * @var    integer
+     * @since  1.5.2
+     */
+    private int $grace;
+
+    /**
      * Matches a derivative file name this class produces:
      * "<base>.<8-hex>.<w>x<h>.<ext>" or "<base>.<8-hex>.large-<w>x<h>.<ext>". A marker
      * has "no<ext>" in place of the extension.
@@ -114,14 +122,33 @@ final class Thumbnailer
     private const NAME_RE = '/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+$/i';
 
     /**
+     * Matches the empty file that records when a derivative (captured) was first found
+     * to be stale; its mtime is that moment.
+     *
+     * @var    string
+     * @since  1.5.2
+     */
+    private const STALE_RE = '/^(.+\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+)\.stale$/i';
+
+    /**
+     * Matches the temporary file of a derivative that was never renamed into place.
+     *
+     * @var    string
+     * @since  1.5.2
+     */
+    private const TMP_RE = '/\.[0-9a-f]{8}\.(?:large-)?\d+x\d+\.[a-z0-9]+\.\d+\.tmp$/i';
+
+    /**
      * @param   string      $dirName  Cache subfolder name (already sanitised to one segment).
      * @param   integer     $quality  Encoder quality, 1-100.
      * @param   float|null  $budget   Seconds for writing copies; null derives it from max_execution_time.
+     * @param   integer     $grace    Seconds a stale copy stays, for pages that still refer to it.
      *
      * @since   1.5.0
      */
-    public function __construct(string $dirName, int $quality, ?float $budget = null)
+    public function __construct(string $dirName, int $quality, ?float $budget = null, int $grace = 86400)
     {
+        $this->grace   = max(0, $grace);
         $this->dirName = $dirName;
         $this->quality = min(100, max(1, $quality));
         $this->budget  = $budget ?? self::defaultBudget((int) \ini_get('max_execution_time'));
@@ -275,12 +302,12 @@ final class Thumbnailer
     }
 
     /**
-     * Deletes derivative files in a cache folder whose name is not in $keep. Only files
-     * that match this class's naming pattern are ever touched; anything else in the
-     * folder is left alone. An empty folder afterwards is removed.
+     * Deletes derivatives that are no longer current, once they have been stale for the
+     * grace period: a cached page may refer to them until then. Only files with this
+     * class's name patterns are touched. An emptied folder is removed.
      *
-     * @param   string         $dirAbs  Absolute path of the cache subfolder.
-     * @param   array<string>   $keep    Current derivative file names to preserve.
+     * @param   string    $dirAbs  The cache folder.
+     * @param   string[]  $keep    File names that are current.
      *
      * @return  void
      *
@@ -292,35 +319,59 @@ final class Thumbnailer
             return;
         }
 
+        clearstatcache();
+
         $keep    = array_flip($keep);
         $entries = @scandir($dirAbs) ?: [];
-        $left    = 0;
+        $now     = time();
 
         foreach ($entries as $name) {
-            if ($name === '.' || $name === '..') {
-                continue;
-            }
+            $path = $dirAbs . \DIRECTORY_SEPARATOR . $name;
 
-            if (!preg_match(self::NAME_RE, $name)) {
-                $left++;
-
-                continue;
-            }
-
-            if (isset($keep[$name])) {
-                $left++;
+            if (preg_match(self::STALE_RE, $name, $m)) {
+                // Its copy is current again, or gone.
+                if (isset($keep[$m[1]]) || !is_file($dirAbs . \DIRECTORY_SEPARATOR . $m[1])) {
+                    @unlink($path);
+                }
 
                 continue;
             }
 
-            if (@unlink($dirAbs . \DIRECTORY_SEPARATOR . $name)) {
+            if (preg_match(self::TMP_RE, $name)) {
+                // An hour is far longer than any write takes: this one was interrupted.
+                if ($now - (int) @filemtime($path) > 3600) {
+                    @unlink($path);
+                }
+
+                continue;
+            }
+
+            if (isset($keep[$name]) || !preg_match(self::NAME_RE, $name)) {
+                continue;
+            }
+
+            $mark = $path . '.stale';
+
+            if ($this->grace > 0) {
+                if (!is_file($mark)) {
+                    @touch($mark);
+
+                    continue;
+                }
+
+                if ($now - (int) filemtime($mark) < $this->grace) {
+                    continue;
+                }
+            }
+
+            if (@unlink($path)) {
+                @unlink($mark);
                 $this->stats['pruned']++;
-            } else {
-                $left++;
             }
         }
 
-        if ($left === 0) {
+        // Only . and .. left.
+        if (\count(@scandir($dirAbs) ?: []) === 2) {
             @rmdir($dirAbs);
         }
     }

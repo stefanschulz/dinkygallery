@@ -125,7 +125,9 @@ position (`1 / N` on the first card without JavaScript).
 **Images.** With the **Thumbnails** setting on (default), cards are served from a
 cached `srcset` of width-scaled copies instead of the full-resolution originals, and
 the lightbox loads a copy capped at `thumb_large` px on its long edge. Copies live in
-a `.thumbs` subfolder of each gallery folder and regenerate when an image is replaced.
+a `.thumbs` subfolder of each gallery folder and regenerate when an image is replaced. The
+outdated copy stays for a day (longer if Joomla's cache time is longer), so cached pages
+keep their images.
 Copies are turned the way the photo's EXIF orientation says.
 
 Some images are always shown as the original file:
@@ -181,11 +183,11 @@ carousel), **Lightbox**, **Thumbnails**, and **Advanced**.
 | parameter | default | what it does |
 |---|---|---|
 | `thumbnails` | `yes` | serve cached width-scaled copies (with `srcset`) instead of the originals; needs GD |
-| `thumb_dir` | `.thumbs` | cache subfolder made inside each gallery folder (one path segment) |
+| `thumb_dir` | `.thumbs` | cache subfolder made inside each gallery folder (one path segment, not `.`); see *Servers that block dot folders* below |
 | `thumb_widths` | `480,768,1024,1600` | pixel widths generated for the card `srcset`; widths ≥ an image's own width are skipped |
 | `thumb_large` | `1920` | long-edge cap, in px, of the copy the lightbox loads; `0` serves the untouched original |
 | `thumb_quality` | `82` | JPEG / WebP encoder quality, 1–100 (PNG copies are lossless and always compressed as far as possible) |
-| `thumb_prune` | `yes` | after listing a folder, delete copies that are no longer current (replaced image, dropped width, removed original) |
+| `thumb_prune` | `yes` | after listing a folder, delete copies that have not been current for a day (replaced image, dropped width, removed original) |
 
 **Advanced**
 
@@ -244,7 +246,16 @@ curl -s https://example.com/some-article | grep -E 'dg-track|dg-card|DinkyGaller
   subfolder and write into it; on a read-only media tree, turn **Thumbnails** off.
   A copy is written on the first request that needs it (that visitor pays the cost),
   then reused. A new folder of large photos takes a few page views until all copies
-  exist.
+  exist. The print and component views show originals and neither make nor delete
+  copies.
+- **Servers that block dot folders.** Rules that protect `.git` or `.env`, such as
+  `RedirectMatch 403 "/\."` or their nginx equivalent, also block `.thumbs`: the copies
+  are written but not delivered. Cards and lightbox then fall back to the originals, so
+  set `thumb_dir` to a name without a dot (for example `thumbs`) to get the small
+  copies back. A folder named that way is not listed as part of the gallery either.
+- **Colour profiles.** GD does not copy ICC profiles. Photos in Adobe RGB or Display P3
+  can look paler in the copies than the originals; export them as sRGB, or turn
+  **Thumbnails** off.
 - **AVIF dimensions.** `@getimagesize()` needs GD/PHP with AVIF support to read an
   `.avif` file's size; without it those cards render without `width`/`height` (the CSS
   aspect box still prevents layout shift, and the lightbox is unaffected).

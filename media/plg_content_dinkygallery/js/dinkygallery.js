@@ -248,6 +248,35 @@ function fullOf(link) {
 }
 
 /**
+ * Points a card at the original file after a cached copy would not load, which is
+ * what happens where the server refuses dot folders such as .thumbs.
+ *
+ * @param {HTMLElement} link  A .dg-card__link.
+ * @returns {boolean}         False when there is nothing left to fall back to.
+ */
+function useOriginal(link) {
+    const url = link.dataset.original;
+
+    if (!url) {
+        return false;
+    }
+
+    delete link.dataset.original; // once only: the original may be missing too
+    link.dataset.full = url;
+    link.setAttribute('href', url);
+
+    const img = link.querySelector('.dg-card__img');
+
+    if (img) {
+        img.removeAttribute('srcset');
+        img.removeAttribute('sizes');
+        img.setAttribute('src', url);
+    }
+
+    return true;
+}
+
+/**
  * Builds the single lightbox element, appends it to <body>, wires its events.
  *
  * @returns {typeof LB}
@@ -403,7 +432,7 @@ function showLightboxImage(i) {
     lbState.spinTimer = window.setTimeout(() => LB.el.classList.add('dg-lb--loading'), 150);
 
     const pre = new Image();
-    pre.onload = pre.onerror = () => {
+    const show = () => {
         if (run !== lbState.run) {
             return;
         }
@@ -413,6 +442,14 @@ function showLightboxImage(i) {
         LB.img.src = url;
         LB.img.alt = alt;
         applyImageAspect(pre);
+    };
+    pre.onload = show;
+    pre.onerror = () => {
+        if (run === lbState.run && useOriginal(link)) {
+            showLightboxImage(i);
+        } else {
+            show();
+        }
     };
     pre.src = url;
 
@@ -572,10 +609,17 @@ function slideToImage(i, dir) {
         incoming.addEventListener('transitionend', finish);
     };
 
-    incoming.onload = incoming.onerror = begin;
+    incoming.onload = begin;
+    incoming.onerror = () => {
+        if (!started && run === lbState.run && useOriginal(link)) {
+            incoming.src = fullOf(link);
+        } else {
+            begin();
+        }
+    };
     incoming.src = url;
 
-    if (incoming.complete) {
+    if (incoming.complete && incoming.naturalWidth) {
         begin();
     }
 }
@@ -717,6 +761,22 @@ function unlockScroll() {
  */
 function init() {
     document.querySelectorAll('.dg[data-dg]').forEach(initCarousel);
+
+    document.querySelectorAll('.dg[data-dg] .dg-card__link[data-original]').forEach((link) => {
+        const img = link.querySelector('.dg-card__img');
+
+        if (!img) {
+            return;
+        }
+
+        img.addEventListener('error', () => useOriginal(link), { once: true });
+
+        // The copy may have failed before this module ran. A lazy image that has not
+        // been asked for yet has no currentSrc and is left alone.
+        if (img.complete && !img.naturalWidth && img.currentSrc) {
+            useOriginal(link);
+        }
+    });
 
     document.addEventListener('click', (e) => {
         const link = e.target.closest ? e.target.closest('.dg-card__link') : null;
